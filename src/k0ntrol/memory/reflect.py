@@ -123,12 +123,18 @@ def offer_mem_proposals(
     items = list_pending_mem_proposals(root)
     answer = _read_group(items, read_line, write) if len(items) > 1 else "some"
     if answer == "some":
-        for item in items:
-            write(f"Mem.md += {item['body']}? y/n")
-            apply_mem_decision(root, int(str(item["id"])), _read_yn(read_line, write) == "y")
+        _decide_each(root, items, read_line, write)
     else:
         for item in items:
             apply_mem_decision(root, int(str(item["id"])), answer == "all")
+
+
+def _decide_each(
+    root: Path, items: list[dict], read_line: Callable[[], str], write: Callable[[str], None],
+) -> None:
+    for item in items:
+        write(f"Mem.md += {item['body']}? y/n")
+        apply_mem_decision(root, int(str(item["id"])), _read_yn(read_line, write) == "y")
 
 
 def _read_group(
