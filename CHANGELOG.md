@@ -6,16 +6,13 @@ Versioning: a stable release is `x.y.0`, and a patch release `x.y.z` with `z > 0
 
 ## [Unreleased]
 
+## [0.1.1-unstable] - 2026-12-16
+
+A polish pass on the 0.1.0 UI and wording, tracked in [#218](https://github.com/rubjpDev/k0ntrol/issues/218). Release notes: [docs/releases/0.1.1-unstable.md](docs/releases/0.1.1-unstable.md). Published on PyPI as `k0ntrol-cli` 0.1.1 (PyPI has no `-unstable` suffix) and tagged `v0.1.1`.
+
 ### Added
 
 - **PyPI package** `k0ntrol-cli`: `uv tool install "k0ntrol-cli[openai]"` installs k0 without cloning the repo. PyPI refuses the name `k0ntrol` as too close to `kontrol`. Pushing a release tag publishes it through PyPI Trusted Publishing ([#224](https://github.com/rubjpDev/k0ntrol/issues/224)).
-
-## [0.1.1-unstable] - 2026-12-16
-
-A polish pass on the 0.1.0 UI and wording, tracked in [#218](https://github.com/rubjpDev/k0ntrol/issues/218). Release notes: [docs/releases/0.1.1-unstable.md](docs/releases/0.1.1-unstable.md).
-
-### Added
-
 - **Light terminal palette** and a `ui.theme` setup question; `TERM=dumb` gets an ASCII front ([#230](https://github.com/rubjpDev/k0ntrol/issues/230)).
 - **Group picker for Mem.md proposals:** two or more pending proposals are offered together as approve all, reject all or pick some, in the UI and in the plain session ([#181](https://github.com/rubjpDev/k0ntrol/issues/181)).
 - **Fuller shortcuts list,** opened at once by `?` on an empty prompt ([#227](https://github.com/rubjpDev/k0ntrol/issues/227)).
@@ -87,6 +84,6 @@ The first stable release. k0 moves from a single-pass pipeline to a LangGraph wo
 - **GitHub is the only tracker.** GitLab, Linear and Jira are marked "coming soon" in setup.
 - **UI polish** from the 0.1.0 pass is tracked for 0.1.1 in [#215](https://github.com/rubjpDev/k0ntrol/issues/215).
 
-[Unreleased]: https://github.com/rubjpDev/k0ntrol/compare/v0.1.1-unstable...HEAD
-[0.1.1-unstable]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.1-unstable
+[Unreleased]: https://github.com/rubjpDev/k0ntrol/compare/v0.1.1...HEAD
+[0.1.1-unstable]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.1
 [0.1.0]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.0
