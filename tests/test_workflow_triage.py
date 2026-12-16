@@ -335,6 +335,7 @@ def test_the_next_round_is_given_the_item_and_earlier_answers(tmp_path):
     )
 
     assert isinstance(gate, Pending) and gate.gate == "outcome"
+    assert gate.effect == f"Apply: labels and comments on #{item.ref}"
     brief = second.invocations[0][-1].content
     assert ITEM_TITLE in brief
     assert "Is this a bug or an enhancement?" in brief

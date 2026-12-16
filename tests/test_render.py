@@ -481,7 +481,7 @@ def test_gate_panel_is_rounded_with_title_and_no_question() -> None:
     rows = text.splitlines()
     assert rows[0].startswith("╭─ Spec gate ")
     assert rows[0].endswith("╮")
-    assert rows[-1].startswith("╰") and rows[-1].endswith("╯")
+    assert rows[-2].startswith("╰") and rows[-2].endswith("╯")
     assert "hello" in text
     assert "Approve this spec?" not in text
 
@@ -654,3 +654,21 @@ def test_a_working_note_is_the_spinner_text_until_cleared() -> None:
     assert renderer._spinner_text().plain[2:] == "fetching origin…"
     renderer({"kind": "working", "note": ""})
     assert renderer._spinner_text().plain == ""
+
+def test_the_triage_outcome_panel_shows_no_raw_markdown() -> None:
+    detail = "**Category:** bug\n\n**State:** ready-for-agent\n\n## Agent Brief\n\nFix it"
+    text = gate_output("outcome", detail)
+    assert "**" not in text
+    assert "Category: bug" in text and "State: ready-for-agent" in text
+
+
+def test_a_gate_says_how_to_pause_and_what_ok_does_on_github() -> None:
+    console = make_console()
+    render_gate(console, gate="ticket", question="ok?", detail="x", effect="Approve: publishes the spec and 4 tickets to GitHub")
+    text = console.export_text()
+    assert "Ctrl-C pauses · resume later, or abandon at the resume prompt" in text
+    assert "Approve: publishes the spec and 4 tickets to GitHub" in text
+
+
+def test_a_gate_without_a_github_effect_still_shows_the_pause_hint() -> None:
+    assert "Ctrl-C pauses" in gate_output("review", "x")

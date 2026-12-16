@@ -1,3 +1,4 @@
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,7 +14,8 @@ from k0ntrol.config import ConfigError, load_config
 from k0ntrol.events import cost_parts, render_event
 from k0ntrol.frontends.banner import render_banner
 from k0ntrol.frontends.klog import Klog
-from k0ntrol.frontends.render import format_elapsed
+from k0ntrol.frontends.render import format_elapsed, gate_notes
+from k0ntrol.providers import agent_detail
 from k0ntrol.memory.reflect import (
     Reflector,
     apply_mem_decision,
@@ -82,7 +84,7 @@ def run_session(
             echo_input=echo_input,
             root=root,
             front=front,
-            commands=_commands(ui, show, config, root, klog or Klog().open),
+            commands=_commands(ui, show, config, root, klog or Klog().open, init),
             ask=lambda question: _run_ask(
                 question,
                 chat=chat,
@@ -134,7 +136,7 @@ class _Front:
     """How the session asks the human: gates, resume, y/n, outcomes."""
 
     answer_gate: Callable[[Pending], str]
-    confirm_resume: Callable[[Unfinished], str | None]
+    confirm_resume: Callable[[Unfinished, str], str | None]
     offer_mem: Callable[[Path], None]
     report_outcome: Callable[[Outcome], None]
 
@@ -146,17 +148,17 @@ def _plain_front(read_line: Callable[[], str], show: Callable[[str], None]) -> _
 
     return _Front(
         answer_gate=answer_gate,
-        confirm_resume=lambda unfinished: _ask_resume(unfinished, read_line, show),
+        confirm_resume=lambda unfinished, work: _ask_resume(unfinished, work, read_line, show),
         offer_mem=lambda root: offer_mem_proposals(root, read_line, show),
         report_outcome=lambda result: show(_outcome_text(result)),
     )
 
 
 def _ui_front(ui, show: Callable[[str], None], transcript: Path) -> _Front:
-    def confirm_resume(unfinished: Unfinished) -> str:
-        question = f"resume run {unfinished.run} at {unfinished.node}?"
+    def confirm_resume(unfinished: Unfinished, work: str) -> str:
+        question = _resume_question(work, unfinished)
         _append_transcript(transcript, question)
-        return ui.confirm(question)
+        return ui.confirm(question, list(RESUME_ANSWERS))
 
     return _Front(
         answer_gate=ui.gate,
@@ -196,11 +198,16 @@ def _closing(ui) -> None:
 
 
 def _commands(
-    ui, show: Callable[[str], None], config: dict, root: Path, klog: Callable[[Path], str]
+    ui,
+    show: Callable[[str], None],
+    config: dict,
+    root: Path,
+    klog: Callable[[Path], str],
+    init: Callable = init_chat_model,
 ) -> dict:
     """The slash commands besides the run commands, /ask and /quit."""
     help_ = ui.help if ui is not None else lambda: show(_HELP)
-    rows = lambda: _status_rows(config, root)  # noqa: E731
+    rows = lambda: _status_rows(config, root, init)  # noqa: E731
     status = (lambda: ui.status(rows())) if ui is not None else (lambda: _show_rows(show, rows()))
     commands = {"/help": help_, "?": help_, "/status": status}
     commands["/klog"] = lambda: _show_klog(show, klog, root)
@@ -238,19 +245,13 @@ _HELP = (
 )
 
 
-def _status_rows(config: dict, root: Path) -> list[tuple[str, str]]:
+def _status_rows(config: dict, root: Path, init: Callable) -> list[tuple[str, str]]:
     rows = [("cwd", str(root)), ("vcs", str(config.get("vcs") or "github"))]
     rows.append(("tracker", str(config.get("tracker") or "none")))
     rows.append(("test_cmd", str(config.get("test_cmd", ""))))
     for kind in ("agents", "helpers"):
-        rows += [(name, _model_text(entry)) for name, entry in (config.get(kind) or {}).items()]
+        rows += [(n, agent_detail(config, e, init, os.environ)) for n, e in (config.get(kind) or {}).items()]
     return rows
-
-
-def _model_text(entry: dict) -> str:
-    """``provider/model``, with ``· effort`` when one is set."""
-    effort = f" · {entry['effort']}" if entry.get("effort") else ""
-    return f"{entry.get('provider')}/{entry.get('model')}{effort}"
 
 
 def _show_rows(show: Callable[[str], None], rows: list[tuple[str, str]]) -> None:
@@ -443,7 +444,7 @@ def _start_or_resume(
     )
     if not isinstance(result, Unfinished):
         return result
-    answer = front.confirm_resume(result)
+    answer = front.confirm_resume(result, _work_label(kind, task))
     if answer == "y":
         resumed = _try_resume(
             result, None, show=show, root=root, config=config, resume=resume,
@@ -481,14 +482,39 @@ def _try_abandon(
     return True
 
 
+RESUME_ANSWERS = (
+    ("y", "continue from there"),
+    ("n", "abandon: drop this run's checkpoint; your files stay as they are"),
+)
+_WORK_MAX = 60
+
+
+def _work_label(kind: str, task: str) -> str:
+    """``/implement #42``: the run's kind and work item, a long task cut."""
+    task = task if len(task) <= _WORK_MAX else task[: _WORK_MAX - 1] + "…"
+    return f"/{kind} {task}".strip()
+
+
+def _resume_question(work: str, unfinished: Unfinished) -> str:
+    step = unfinished.node.replace("_", " ")
+    return f"resume {work} at the {step}?"
+
+
+def _show_resume(work: str, unfinished: Unfinished, show: Callable[[str], None]) -> None:
+    show(f"{_resume_question(work, unfinished)} [y/n]")
+    for key, meaning in RESUME_ANSWERS:
+        show(f"  {key}  {meaning}")
+
+
 def _ask_resume(
     unfinished: Unfinished,
+    work: str,
     read_line: Callable[[], str],
     show: Callable[[str], None],
 ) -> str | None:
-    """``resume run <id> at <node>? [y/n]`` until a y or n; None on EOF."""
+    """The resume question and its two answers until a y or n; None on EOF."""
     while True:
-        show(f"resume run {unfinished.run} at {unfinished.node}? [y/n]")
+        _show_resume(work, unfinished, show)
         answer = _paused_on_interrupt(read_line, show, unfinished)
         if answer is None or answer.lower() in ("y", "n"):
             return answer and answer.lower()
@@ -541,7 +567,7 @@ def _try_resume(
 
 
 def _show_pending(pending: Pending, show: Callable[[str], None]) -> None:
-    for part in (pending.detail, pending.diff):
+    for part in (pending.detail, pending.diff, *gate_notes(pending.effect)):
         if part:
             show(part)
     if not pending.answers:

@@ -357,6 +357,8 @@ def apply_key(state: EditorState, key: str, env: Env | None = None) -> Outcome:
     name = normalize_key(key)
     if not name:
         return state
+    if name == "?" and not state.buffer:
+        return Submitted("?")  # shortcuts at once, no Enter (#227)
     handler = _HANDLERS.get(name)
     if handler is None:
         return insert_text(state, name)

@@ -73,7 +73,7 @@ GATE_OPTIONS: dict[str, list[_Options]] = {
     ],
 }
 FREE_TEXT_LABELS = {
-    "round": "your answers, e.g. 1 yes, 2 no: use Postgres",
+    "round": "ok accepts every recommendation, or answer as 1 <answer>, 2 <answer>",
 }
 
 # Answers that carry the human's words to the agent that runs next.
@@ -240,6 +240,7 @@ class Terminal:
             question=pending.question,
             detail=pending.detail,
             diff=pending.diff,
+            effect=pending.effect,
         )
         if not pending.answers:
             answer = self._prompt.ask_text(FREE_TEXT_LABELS.get(pending.gate, pending.question))
@@ -249,9 +250,9 @@ class Terminal:
         self._answered_gate = True
         return self._with_feedback(key)
 
-    def confirm(self, question: str) -> str:
+    def confirm(self, question: str, options: list[tuple[str, str]] | None = None) -> str:
         self._settle()
-        return self._prompt.choose(question, [("y", "Yes"), ("n", "No")])
+        return self._prompt.choose(question, options or [("y", "Yes"), ("n", "No")])
 
     def answer_line(self, label: str) -> str:
         self._settle()

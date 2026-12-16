@@ -615,7 +615,10 @@ def _unfinished_session(tmp_path, answer):
 def test_implement_y_at_the_unfinished_prompt_resumes_the_run(tmp_path):
     calls, text = _unfinished_session(tmp_path, "y")
 
-    assert "resume run r1 at review_gate? [y/n]" in text
+    assert "resume /implement #7 at the review gate? [y/n]" in text
+    assert "  y  continue from there" in text
+    assert "  n  abandon: drop this run's checkpoint; your files stay as they are" in text
+    assert "r1" not in text
     assert calls == [("start", "implement", "#7"), ("resume", "r1", None)]
 
 
@@ -754,3 +757,19 @@ def test_outcome_text_lists_each_published_issue():
     assert text.splitlines() == [
         "done in 1s", "  #1 https://x/issues/1", "  #2 https://x/issues/2"
     ]
+
+def test_plain_gate_shows_the_pause_hint_and_the_github_effect(tmp_path):
+    from k0ntrol.workflow import Outcome, Pending
+
+    pending = Pending(run="r1", gate="outcome", question="apply?", answers=("ok",),
+                      effect="Apply: labels and comments on #42")
+    lines = iter(["/triage #42", "ok", "/quit"])
+    shown = []
+    run_session(
+        lambda: next(lines), shown.append, root=tmp_path, config=config(),
+        start=lambda *a, **k: pending,
+        resume=lambda run_id, decision, **kw: Outcome(run=run_id, outcome="done"),
+    )
+    text = "\n".join(shown)
+    assert "Ctrl-C pauses · resume later, or abandon at the resume prompt" in text
+    assert text.index("Apply: labels and comments on #42") < text.index("apply?")

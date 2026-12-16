@@ -687,3 +687,51 @@ def test_doctor_config_error_exits_1(capsys, monkeypatch, tmp_path):
     monkeypatch.setattr("k0ntrol.cli.free_checks", refuse)
     assert main(["doctor"]) == 1
     assert "config error:" in capsys.readouterr().err
+
+
+def test_each_model_reports_its_route_and_the_effort_sent():
+    cfg = cfg_with(
+        agent_entries={
+            "coder": {"provider": "anthropic", "model": "claude-x", "effort": "high"},
+            "chatty": {"provider": "ollama", "model": "qwen3:8b"},
+        },
+        providers={"ollama": {"base_url": "http://box:11434"}},
+    )
+    init = recording_init(
+        [], profiles={"any": {"tool_calling": True, "reasoning_effort_levels": ["high"]}}
+    )
+    details = {c.name: c.detail for c in free_checks(cfg, init=init) if c.name.startswith("agents.")}
+    assert "anthropic/claude-x" in details["agents.coder"]
+    assert "provider default" in details["agents.coder"]
+    assert "effort high" in details["agents.coder"]
+    assert "http://box:11434" in details["agents.chatty"]
+    assert "effort none" in details["agents.chatty"]
+
+
+def test_a_dropped_effort_reads_as_not_sent():
+    cfg = cfg_with(
+        agent_entries={"coder": {"provider": "anthropic", "model": "m", "effort": "max"}}
+    )
+    init = recording_init([], profiles={"any": {"tool_calling": True}})
+    detail = next(c.detail for c in free_checks(cfg, init=init) if c.name == "agents.coder" and "·" in c.detail)
+    assert "effort none (max dropped)" in detail
+
+
+def test_doctor_names_the_gh_login():
+    def run(argv, root):
+        if argv[:2] == ["gh", "auth"]:
+            return (0, "github.com\n  ✓ Logged in to github.com account octocat (keyring)\n")
+        return (0, "")
+
+    checks = free_checks(anthropic_cfg(), run=run)
+    assert any(c.name == "gh" and c.status == "ok" and "octocat" in c.detail for c in checks)
+
+
+def test_doctor_says_gh_is_not_logged_in():
+    def run(argv, root):
+        if argv[:2] == ["gh", "auth"]:
+            return (1, "You are not logged into any GitHub hosts")
+        return (0, "")
+
+    checks = free_checks(anthropic_cfg(), run=run)
+    assert any(c.name == "gh" and "not logged in" in c.detail for c in checks)

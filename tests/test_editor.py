@@ -686,3 +686,12 @@ def test_raw_key_reader_exists_with_termios():
 def test_raw_key_reader_is_none_without_termios(monkeypatch):
     monkeypatch.setattr(editor, "termios", None)
     assert raw_key_reader() is None
+
+
+def test_question_mark_on_an_empty_prompt_submits_without_enter():
+    assert type_keys(["?"]) == Submitted("?")
+
+
+def test_question_mark_inside_text_stays_text():
+    state = type_keys(typed("what?"))
+    assert state.buffer == "what?"
