@@ -166,9 +166,34 @@ def _ui_front(ui, show: Callable[[str], None], transcript: Path) -> _Front:
     )
 
 
+MEM_GROUP_ANSWERS = [("all", "Approve all"), ("none", "Reject all"), ("some", "Pick some")]
+
+
 def _offer_mem_with_ui(ui, root: Path) -> None:
-    """Reflect's Mem.md proposals as yes/no pickers, one per proposal."""
-    for item in list_pending_mem_proposals(root):
+    """Reflect's Mem.md proposals as one group picker: all, none or pick some."""
+    items = list_pending_mem_proposals(root)
+    if len(items) == 1:
+        _decide_each(ui, root, items)
+    elif items:
+        answer = ui.confirm(_mem_group_question(items), MEM_GROUP_ANSWERS)
+        if answer == "some":
+            _decide_each(ui, root, items)
+        else:
+            _decide_all(root, items, answer == "all")
+
+
+def _mem_group_question(items: list[dict]) -> str:
+    lines = [f"Add to Mem.md ({len(items)} proposals):"]
+    return "\n".join(lines + [f"  - {item['body']}" for item in items])
+
+
+def _decide_all(root: Path, items: list[dict], approved: bool) -> None:
+    for item in items:
+        apply_mem_decision(root, int(str(item["id"])), approved)
+
+
+def _decide_each(ui, root: Path, items: list[dict]) -> None:
+    for item in items:
         approved = ui.confirm(f"Add to Mem.md: {item['body']}") == "y"
         apply_mem_decision(root, int(str(item["id"])), approved)
 

@@ -750,3 +750,63 @@ def test_plain_gate_shows_the_pause_hint_and_the_github_effect(tmp_path):
     text = "\n".join(shown)
     assert "Ctrl-C pauses · resume later, or abandon at the resume prompt" in text
     assert text.index("Apply: labels and comments on #42") < text.index("apply?")
+
+
+class _PickerUI:
+    def __init__(self, answers):
+        self.answers = iter(answers)
+        self.asked = []
+
+    def confirm(self, question, options=None):
+        self.asked.append((question, options))
+        return next(self.answers)
+
+
+def _seed_three(tmp_path):
+    for body in ("alpha", "beta", "gamma"):
+        add_mem_proposal(tmp_path, body)
+
+
+def test_mem_group_picker_approves_all_with_one_prompt(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    _seed_three(tmp_path)
+    ui = _PickerUI(["all"])
+    _offer_mem_with_ui(ui, tmp_path)
+    assert len(ui.asked) == 1
+    for body in ("alpha", "beta", "gamma"):
+        assert body in ui.asked[0][0]
+    assert list_pending_mem_proposals(tmp_path) == []
+    mem = (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").read_text(encoding="utf-8")
+    assert all(f"- {b}\n" in mem for b in ("alpha", "beta", "gamma"))
+
+
+def test_mem_group_picker_rejects_all(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    _seed_three(tmp_path)
+    ui = _PickerUI(["none"])
+    _offer_mem_with_ui(ui, tmp_path)
+    assert list_pending_mem_proposals(tmp_path) == []
+    assert not (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").exists()
+
+
+def test_mem_group_picker_pick_some_asks_each(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    _seed_three(tmp_path)
+    ui = _PickerUI(["some", "y", "n", "y"])
+    _offer_mem_with_ui(ui, tmp_path)
+    mem = (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").read_text(encoding="utf-8")
+    assert "- alpha\n" in mem and "- gamma\n" in mem and "beta" not in mem
+    assert list_pending_mem_proposals(tmp_path) == []
+
+
+def test_mem_single_proposal_keeps_yes_no_picker(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    add_mem_proposal(tmp_path, "solo")
+    ui = _PickerUI(["y"])
+    _offer_mem_with_ui(ui, tmp_path)
+    assert ui.asked[0][1] is None
+    assert list_pending_mem_proposals(tmp_path) == []
