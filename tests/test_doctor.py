@@ -745,3 +745,15 @@ def test_effort_text_is_unverified_when_the_model_cannot_be_built():
 
     assert effort_text({"effort": "high"}, refuse) == "effort high (unverified)"
     assert effort_text({}, refuse) == "effort none"
+
+
+def test_effort_text_is_unverified_for_any_provider_build_error():
+    from k0ntrol.providers import effort_text
+
+    class ProviderSdkError(Exception):
+        pass
+
+    def refuse():
+        raise ProviderSdkError("no api key")
+
+    assert effort_text({"effort": "high"}, refuse) == "effort high (unverified)"

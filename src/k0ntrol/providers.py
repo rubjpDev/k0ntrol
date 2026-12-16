@@ -290,11 +290,6 @@ def route_text(cfg: dict, entry: dict) -> str:
     return _base_url(cfg, provider, default or "provider default")
 
 
-# What building a chat model raises: an unknown provider or missing field,
-# a missing provider package, or settings the provider's client refuses.
-_BUILD_ERRORS = (ProviderError, KeyError, ImportError, ValueError)
-
-
 def effort_text(entry: dict, build: Callable[[], Any]) -> str:
     """The effort a call actually sends: the level when the model lists it,
     otherwise ``none`` (with the dropped level named). ``build`` makes the
@@ -304,7 +299,7 @@ def effort_text(entry: dict, build: Callable[[], Any]) -> str:
         return "effort none"
     try:
         model = build()
-    except _BUILD_ERRORS:
+    except Exception:  # doctor and /status must never crash on a provider's build error
         return f"effort {effort} (unverified)"
     if dropped_effort(entry, getattr(model, "profile", None)):
         return f"effort none ({effort} dropped)"
