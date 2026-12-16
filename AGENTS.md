@@ -71,7 +71,7 @@ Skills are vendored per repo in `.agents/skills/` (from `mattpocock/skills`, pin
 
 In Devin, use the profiles in `.devin/agents/`; in Claude Code, the same-named profiles in `.claude/agents/`. Clients without custom subagents run the step inline.
 
-- `/code-review`: two sub-agents in one turn — Standards `standards-reviewer`, Spec `spec-reviewer`. The parent aggregates after both return.
+- `/code-review`: two sub-agents in one turn — Standards `standards-reviewer`, Spec `spec-reviewer`. The parent aggregates after both return. When the reviewed branch has an open PR on `rubjpDev/k0ntrol`, publish the aggregated Markdown report as the `review` PR artifact tied to the PR head SHA via `gh api --method PUT repos/rubjpDev/k0ntrol/pulls/<number>/artifacts/review -f type=generic -f commit_oid=<head-sha> -F body=@<file>` (zero extra model tokens; skip or warn if no PR exists or publishing fails).
 - `/research` background agent, including wayfinder research tickets: `researcher`.
 - `/implement-spec`: use `swe-worker` for implementer and exploration subagents, and `merger` for the merger subagent.
 - `codebase-design` design-it-twice: use `design-variant` for Agent 3 ("optimise for the most common caller"). Use `swe-worker` for the other designers and include the read-only constraint in each brief.
