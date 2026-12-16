@@ -5,7 +5,8 @@ its result, a spinner while an agent works, a pointer for the selected
 option. Colours are rich style strings.
 
 The palette follows ``ui.theme`` in the user config (``dark`` or ``light``),
-else ``COLORFGBG``, else dark; it is fixed when this module loads.
+else ``COLORFGBG``, else dark; it is read when this module loads, and ``apply`` switches it
+later (frontends read ``theme.ACCENT`` etc. at render time, never a copy).
 """
 
 import os
@@ -84,19 +85,28 @@ def _home() -> Path:
         return Path("/nonexistent")
 
 
-ACTIVE = resolve_theme(configured_theme(_home()), os.environ)
-_PALETTE = PALETTES[ACTIVE]
-ACCENT = _PALETTE["accent"]
-BRAND = _PALETTE["brand"]
-DIM = _PALETTE["dim"]
-BORDER = _PALETTE["border"]
-OK = _PALETTE["ok"]
-ERROR = _PALETTE["error"]
-WARN = _PALETTE["warn"]
-ROLE = _PALETTE["role"]
-WHITE = _PALETTE["white"]
-CHIP = _PALETTE["chip"]
-GRADIENT_START, GRADIENT_END = GRADIENTS[ACTIVE]
+ACTIVE = "dark"
+ACCENT = BRAND = DIM = BORDER = OK = ERROR = WARN = ROLE = WHITE = CHIP = ""
+GRADIENT_START: tuple[int, int, int] = (0, 0, 0)
+GRADIENT_END: tuple[int, int, int] = (0, 0, 0)
+
+
+def apply(name: str) -> None:
+    """Switch the active palette; callers read ``theme.ACCENT`` etc. when they render."""
+    palette = PALETTES[name]
+    state = globals()
+    state["ACTIVE"] = name
+    for key, value in palette.items():
+        state[key.upper()] = value
+    state["GRADIENT_START"], state["GRADIENT_END"] = GRADIENTS[name]
+
+
+def colour(name: str) -> str:
+    """A palette key such as ``brand`` as its active colour; any other string as is."""
+    return PALETTES[ACTIVE].get(name, name)
+
+
+apply(resolve_theme(configured_theme(_home()), os.environ))
 
 BULLET = "⏺"  # one action or message
 ELBOW = "⎿"  # the result under an action

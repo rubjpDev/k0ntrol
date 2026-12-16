@@ -23,20 +23,8 @@ from rich.theme import Theme
 
 from k0ntrol.events import cost_parts
 from k0ntrol.frontends.diffview import render_diff
-from k0ntrol.frontends.theme import (
-    ACCENT,
-    BORDER,
-    BRAND,
-    BULLET,
-    CHECK,
-    CROSS,
-    DIM,
-    ELBOW,
-    ERROR,
-    OK,
-    SPINNER_FRAMES,
-    WARN,
-)
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import BULLET, CHECK, CROSS, ELBOW, SPINNER_FRAMES
 
 _ERR_MAX = 160
 _GATE_MAX_LINES = 300
@@ -79,7 +67,6 @@ _DECISIONS = {
     "stop": "stopped",
 }
 
-_OUTCOME_STYLES = {"done": OK, "stuck": ERROR}
 _OUTCOME_GLYPHS = {"done": f"{CHECK} ", "stuck": f"{CROSS} "}
 
 
@@ -135,7 +122,7 @@ def _human(name: str) -> str:
 
 
 def _elbow(*parts: tuple[str, str]) -> Text:
-    return Text.assemble((f"  {ELBOW}  ", DIM), *parts)
+    return Text.assemble((f"  {ELBOW}  ", theme.DIM), *parts)
 
 
 def _is_memory_denial(event: dict) -> bool:
@@ -156,14 +143,14 @@ def _as_int(value: Any) -> int:
 def run_start_line(event: dict, width: int) -> Text:
     """``/implement #42 · Title``: the work, never the branch (#228). A
     free-form task shows quoted, cut to ``width``."""
-    line = Text.assemble((f"{BULLET} ", ACCENT), f"/{event.get('run_kind', '?')}")
+    line = Text.assemble((f"{BULLET} ", theme.ACCENT), f"/{event.get('run_kind', '?')}")
     suffix = " (resumed)" if event.get("resumed") else ""
     shown = " · ".join(_work_parts(event))
     if shown:
         room = max(10, width - len(line.plain) - len(suffix) - 1)
-        line.append(" " + _fit(shown, room), style=DIM)
+        line.append(" " + _fit(shown, room), style=theme.DIM)
     if suffix:
-        line.append(suffix, style=DIM)
+        line.append(suffix, style=theme.DIM)
     return line
 
 
@@ -194,7 +181,7 @@ def location_line(event: dict) -> Text | None:
         parts.append(f"branch {event['branch']}")
     if event.get("worktree"):
         parts.append(f"worktree {_tilde(str(event['worktree']))}")
-    return _elbow((" · ".join(parts), DIM)) if parts else None
+    return _elbow((" · ".join(parts), theme.DIM)) if parts else None
 
 
 def _tilde(path: str) -> str:
@@ -204,13 +191,13 @@ def _tilde(path: str) -> str:
 
 def header_line(key: str, *, is_agent: bool) -> Text:
     if is_agent:
-        return Text.assemble((f"{BULLET} ", ACCENT), (key.upper(), f"bold {ACCENT}"))
-    return Text(f"{BULLET} {key}", style=DIM)
+        return Text.assemble((f"{BULLET} ", theme.ACCENT), (key.upper(), f"bold {theme.ACCENT}"))
+    return Text(f"{BULLET} {key}", style=theme.DIM)
 
 
 def model_failure_line(event: dict) -> Text:
     reason = _first_line(event.get("err"))
-    return _elbow((f"{CROSS} model call failed: {reason}", ERROR))
+    return _elbow((f"{CROSS} model call failed: {reason}", theme.ERROR))
 
 
 def tool_line(event: dict) -> Text:
@@ -218,27 +205,27 @@ def tool_line(event: dict) -> Text:
     if event.get("denied"):
         reason = event["denied"]
         suffix = f" ({reason})" if isinstance(reason, str) else ""
-        return _elbow((f"{CROSS} {label} denied{suffix}", ERROR))
+        return _elbow((f"{CROSS} {label} denied{suffix}", theme.ERROR))
     if event.get("ok") is False:
         detail = _first_line(event.get("err"))
-        return _elbow((f"{CROSS} {label}{': ' + detail if detail else ''}", WARN))
+        return _elbow((f"{CROSS} {label}{': ' + detail if detail else ''}", theme.WARN))
     line = _elbow((label, ""))
     if isinstance(event.get("ms"), int | float):
-        line.append(f" · {format_ms(event['ms'])}", style=DIM)
+        line.append(f" · {format_ms(event['ms'])}", style=theme.DIM)
     return line
 
 
 def check_line(gate: str, result: str) -> Text:
     name = _CHECK_NAMES.get(gate, _human(gate))
     if result == "pass":
-        return Text(f"{BULLET} {name} passed", style=OK)
-    return Text(f"{BULLET} {name} failed", style=ERROR)
+        return Text(f"{BULLET} {name} passed", style=theme.OK)
+    return Text(f"{BULLET} {name} failed", style=theme.ERROR)
 
 
 def decision_line(gate: str, result: str) -> Text:
     title = _GATE_TITLES.get(gate, _human(gate))
     verdict = _DECISIONS.get(result, result)
-    return Text.assemble((f"{BULLET} ", ACCENT), f"{title} · {verdict}")
+    return Text.assemble((f"{BULLET} ", theme.ACCENT), f"{title} · {verdict}")
 
 
 def run_end_line(event: dict) -> Text:
@@ -254,7 +241,7 @@ def run_end_line(event: dict) -> Text:
         event.get("validator_reds"),
         event.get("model_calls"),
     )
-    style = _OUTCOME_STYLES.get(outcome, WARN)
+    style = {"done": theme.OK, "stuck": theme.ERROR}.get(outcome, theme.WARN)
     return Text(_OUTCOME_GLYPHS.get(outcome, "") + " · ".join(parts), style=style)
 
 
@@ -375,7 +362,7 @@ class LiveRenderer:
         """One dim line for the run's expected ``.k0-mem`` denials."""
         if self._memory_denials:
             line = f".k0-mem is off limits to agents · {self._memory_denials} denied"
-            self._console.print(_elbow((line, DIM)))
+            self._console.print(_elbow((line, theme.DIM)))
         self._memory_denials = 0
 
     def _on_gate(self, event: dict) -> None:
@@ -397,7 +384,7 @@ class LiveRenderer:
 
     def _print_redo(self, redo: Any) -> None:
         for item in redo or ():
-            self._console.print(_elbow((_first_line(item), DIM)))
+            self._console.print(_elbow((_first_line(item), theme.DIM)))
 
     # active agent and spinner
 
@@ -438,7 +425,7 @@ class LiveRenderer:
         now = self._clock()
         frame = SPINNER_FRAMES[int(now * _SPINNER_FPS) % len(SPINNER_FRAMES)]
         if self._note:
-            return Text.assemble((f"{frame} ", ACCENT), (self._note, ACCENT))
+            return Text.assemble((f"{frame} ", theme.ACCENT), (self._note, theme.ACCENT))
         if stretch is None:
             return Text("")
         quiet = now - (stretch.last_seen or stretch.started)
@@ -446,9 +433,9 @@ class LiveRenderer:
             return _stalled_text(frame, stretch, quiet)
         stats = _spinner_stats(stretch, now - stretch.started)
         return Text.assemble(
-            (f"{frame} ", ACCENT),
-            (f"{stretch.label} · {stretch.activity}…", ACCENT),
-            (f" ({stats})", DIM),
+            (f"{frame} ", theme.ACCENT),
+            (f"{stretch.label} · {stretch.activity}…", theme.ACCENT),
+            (f" ({stats})", theme.DIM),
         )
 
 
@@ -458,9 +445,9 @@ STALL_SECONDS = 90
 
 def _stalled_text(frame: str, stretch: _Stretch, quiet: float) -> Text:
     return Text.assemble(
-        (f"{frame} ", WARN),
-        (f"{stretch.label} · no response for {format_elapsed(quiet)}", WARN),
-        (" · ctrl-c pauses the run", DIM),
+        (f"{frame} ", theme.WARN),
+        (f"{stretch.label} · no response for {format_elapsed(quiet)}", theme.WARN),
+        (" · ctrl-c pauses the run", theme.DIM),
     )
 
 
@@ -490,12 +477,12 @@ def _is_markdown(detail: str) -> bool:
 
 
 _LINE_RULES: tuple[tuple[Callable[[str], bool], str], ...] = (
-    (lambda line: line.startswith(_DIFF_HEADERS), f"bold {DIM}"),
-    (lambda line: line.startswith("+"), OK),
-    (lambda line: line.startswith("-"), ERROR),
-    (lambda line: line.startswith("## "), f"bold {ACCENT}"),
-    (lambda line: "FAILED" in line or "Error" in line, ERROR),
-    (lambda line: _STATUS_LINE.match(line) is not None, WARN),
+    (lambda line: line.startswith(_DIFF_HEADERS), f"bold {theme.DIM}"),
+    (lambda line: line.startswith("+"), theme.OK),
+    (lambda line: line.startswith("-"), theme.ERROR),
+    (lambda line: line.startswith("## "), f"bold {theme.ACCENT}"),
+    (lambda line: "FAILED" in line or "Error" in line, theme.ERROR),
+    (lambda line: _STATUS_LINE.match(line) is not None, theme.WARN),
 )
 
 
@@ -521,17 +508,20 @@ def _gate_body(detail: str) -> RenderableType:
         body = style_detail(shown)
     if hidden <= 0:
         return body
-    return Group(body, Text(f"… {hidden} more lines", style=DIM))
+    return Group(body, Text(f"… {hidden} more lines", style=theme.DIM))
 
 
 # Rich draws markdown headings underlined, like links; in a gate panel they
 # are section labels, so they take the palette instead.
-_GATE_MARKDOWN = Theme({
-    "markdown.h1": f"bold {ACCENT}",
-    "markdown.h2": f"bold {ACCENT}",
-    "markdown.h3": "bold",
-    "markdown.code": BRAND,
-})
+def _gate_markdown() -> Theme:
+    return Theme(
+        {
+            "markdown.h1": f"bold {theme.ACCENT}",
+            "markdown.h2": f"bold {theme.ACCENT}",
+            "markdown.h3": "bold",
+            "markdown.code": theme.BRAND,
+        }
+    )
 
 
 GATE_PAUSE_HINT = "Ctrl-C pauses · resume later, or abandon at the resume prompt"
@@ -556,12 +546,12 @@ def render_gate(
 
     `question` is not printed: the option selector shows it.
     """
-    with console.use_theme(_GATE_MARKDOWN):
+    with console.use_theme(_gate_markdown()):
         _print_gate_panel(console, gate, detail)
     if diff.strip():
         console.print(render_diff(diff))
     for note in gate_notes(effect):
-        console.print(Text(note, style=DIM))
+        console.print(Text(note, style=theme.DIM))
 
 
 def _print_gate_panel(console: Console, gate: str, detail: str) -> None:
@@ -569,8 +559,8 @@ def _print_gate_panel(console: Console, gate: str, detail: str) -> None:
         Panel(
             _gate_body(detail),
             box=ROUNDED,
-            border_style=BORDER,
-            title=Text(_gate_title(gate), style=ACCENT),
+            border_style=theme.BORDER,
+            title=Text(_gate_title(gate), style=theme.ACCENT),
             title_align="left",
             padding=(0, 1),
         )
