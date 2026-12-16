@@ -587,3 +587,27 @@ def test_a_ctrl_c_model_call_is_a_pause_not_a_failure(
     """Ctrl-C mid-call is the user pausing the run (#204)."""
     renderer(model("coder", ok=False, paused=True))
     assert not any("model call failed" in line for line in lines_of(console))
+
+
+# --- expected .k0-mem denials (#228) -----------------------------------------
+
+
+def test_k0_mem_denials_collapse_to_one_dim_line_per_run(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    for path in (".k0-mem/Mem.md", "./.k0-mem/Rules.md"):
+        renderer(tool("read_file", path=path, ok=False, denied="path_guard"))
+    assert not any("✗" in line for line in lines_of(console))
+    renderer({"kind": "run_end", "outcome": "done", "ms": 1})
+    lines = lines_of(console)
+    assert lines[-2] == "  ⎿  .k0-mem is off limits to agents · 2 denied"
+    assert lines[-1].startswith("Run done") or "done" in lines[-1]
+
+
+def test_other_path_guard_denials_stay_red(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer(tool("read_file", path="../x", ok=False, denied="path_guard"))
+    assert lines_of(console)[-1] == "  ⎿  ✗ Read(../x) denied (path_guard)"
+    renderer({"kind": "run_end", "outcome": "done", "ms": 1})
+    assert not any(".k0-mem" in line for line in lines_of(console))

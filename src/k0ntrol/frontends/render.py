@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
 from rich.box import ROUNDED
@@ -137,6 +138,14 @@ def _elbow(*parts: tuple[str, str]) -> Text:
     return Text.assemble((f"  {ELBOW}  ", DIM), *parts)
 
 
+def _is_memory_denial(event: dict) -> bool:
+    """A ``path_guard`` refusal of a ``.k0-mem`` path: expected, since the
+    guard protects local memory from the agents (ADR 0006)."""
+    if event.get("denied") != "path_guard":
+        return False
+    return ".k0-mem" in PurePosixPath(str(event.get("path") or "")).parts
+
+
 def _as_int(value: Any) -> int:
     return value if isinstance(value, int) else 0
 
@@ -246,6 +255,7 @@ class LiveRenderer:
         self._spinner = spinner
         self._clock = clock
         self._live: Live | None = None
+        self._memory_denials = 0
         self._stretch: _Stretch | None = None
         self._handlers: dict[str, Callable[[dict], None]] = {
             "run_start": self._on_run_start,
@@ -303,13 +313,24 @@ class LiveRenderer:
         if stretch is not None:
             stretch.last_seen = self._clock()
             stretch.activity = "thinking"
-        self._console.print(tool_line(event))
+        if _is_memory_denial(event):
+            self._memory_denials += 1
+        else:
+            self._console.print(tool_line(event))
+
+    def _flush_memory_denials(self) -> None:
+        """One dim line for the run's expected ``.k0-mem`` denials."""
+        if self._memory_denials:
+            line = f".k0-mem is off limits to agents · {self._memory_denials} denied"
+            self._console.print(_elbow((line, DIM)))
+        self._memory_denials = 0
 
     def _on_gate(self, event: dict) -> None:
         result = str(event.get("result", ""))
         gate = str(event.get("gate") or "gate")
         if result == "waiting":
             self._stop_spinner()
+            self._flush_memory_denials()
         elif result in ("pass", "fail"):
             self._console.print(check_line(gate, result))
         else:
@@ -319,6 +340,7 @@ class LiveRenderer:
     def _on_run_end(self, event: dict) -> None:
         self._stop_spinner()
         self._stretch = None
+        self._flush_memory_denials()
         self._console.print(run_end_line(event))
 
     def _print_redo(self, redo: Any) -> None:
