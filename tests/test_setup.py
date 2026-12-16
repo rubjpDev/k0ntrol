@@ -62,10 +62,6 @@ def user_config(home):
 @pytest.mark.parametrize(
     "marker, command",
     [
-        ("uv.lock", "uv run pytest -q"),
-        ("pyproject.toml", "pytest -q"),
-        ("setup.cfg", "pytest -q"),
-        ("pytest.ini", "pytest -q"),
         ("package.json", "npm test"),
         ("go.mod", "go test ./..."),
         ("Cargo.toml", "cargo test"),
@@ -77,11 +73,32 @@ def test_suggest_test_command_by_marker_file(tmp_path, marker, command):
     assert suggest_test_command(tmp_path) == command
 
 
-def test_suggest_test_command_prefers_uv_lock(tmp_path):
-    (tmp_path / "pyproject.toml").write_text("")
-    (tmp_path / "uv.lock").write_text("")
+def test_pytest_in_the_lockfile_suggests_uv_run_pytest(tmp_path):
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
 
     assert suggest_test_command(tmp_path) == "uv run pytest -q"
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [
+        '[project]\ndependencies = ["pytest>=8"]\n',
+        '[project.optional-dependencies]\ntest = ["pytest"]\n',
+        '[dependency-groups]\ndev = ["pytest"]\n',
+    ],
+)
+def test_pytest_declared_in_pyproject_suggests_plain_pytest(tmp_path, pyproject):
+    (tmp_path / "pyproject.toml").write_text(pyproject)
+
+    assert suggest_test_command(tmp_path) == "pytest -q"
+
+
+def test_a_python_repo_that_never_mentions_pytest_gets_no_suggestion(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["rich"]\n')
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "rich"\n')
+
+    assert suggest_test_command(tmp_path) is None
 
 
 def test_suggest_test_command_without_a_marker(tmp_path):
@@ -91,7 +108,7 @@ def test_suggest_test_command_without_a_marker(tmp_path):
 def test_project_setup_writes_the_answers(tmp_path):
     root = tmp_path / "shop"
     root.mkdir()
-    (root / "uv.lock").write_text("")
+    (root / "uv.lock").write_text("pytest")
     console = make_console()
 
     path = run_project_setup(root, make_prompt(console, "1", "1", "1", "1"), console)

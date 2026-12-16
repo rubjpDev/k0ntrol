@@ -53,10 +53,6 @@ _TRACKER_NAMES = {
 _UNSHIPPED = "  coming soon: #<issue> runs need GitHub in 0.1.0; chat and /implement <task> still work here"
 _HOST_PATTERN = re.compile(r"^(?:\w+://)?(?:[^@/]+@)?([^/:]+)")
 _TEST_COMMANDS = (
-    ("uv.lock", "uv run pytest -q"),
-    ("pyproject.toml", "pytest -q"),
-    ("setup.cfg", "pytest -q"),
-    ("pytest.ini", "pytest -q"),
     ("package.json", "npm test"),
     ("go.mod", "go test ./..."),
     ("Cargo.toml", "cargo test"),
@@ -90,7 +86,25 @@ def run_project_setup(root: Path, prompt: Prompt, console: Console) -> Path:
 
 
 def suggest_test_command(root: Path) -> str | None:
+    pytest_command = _pytest_command(root)
+    if pytest_command:
+        return pytest_command
     return next((cmd for name, cmd in _TEST_COMMANDS if (root / name).exists()), None)
+
+
+def _pytest_command(root: Path) -> str | None:
+    """A pytest command only when pyproject.toml or uv.lock names pytest;
+    a static read, the command never runs during setup."""
+    if _names_pytest(root / "uv.lock"):
+        return "uv run pytest -q"
+    return "pytest -q" if _names_pytest(root / "pyproject.toml") else None
+
+
+def _names_pytest(path: Path) -> bool:
+    try:
+        return "pytest" in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
 
 
 def detect_vcs(root: Path) -> str | None:

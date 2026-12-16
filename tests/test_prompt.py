@@ -252,8 +252,9 @@ def test_help_table_aligns_commands_and_lists_shortcuts():
     lines = console.export_text().splitlines()
     assert "  /pack  pack memory" in lines
     assert "  /help  list" in lines
-    assert "ctrl-c pauses a run" in lines[-1]
-    assert "tab completes /commands" in lines[-1]
+    shortcuts = "\n".join(lines)
+    for key in ("ctrl-c pauses a run", "tab completes /commands", "shift+tab", "#<issue>"):
+        assert key in shortcuts
 
 
 def test_complete_walks_the_matches():
@@ -443,3 +444,11 @@ def test_keys_typed_before_a_real_terminal_picker_are_flushed():
         proc.kill()
         proc.wait()
         os.close(main)
+
+
+@pytest.mark.parametrize("width", [80, 100, 120])
+def test_welcome_tips_never_wrap_mid_phrase(width):
+    console = Console(file=io.StringIO(), record=True, width=width, force_terminal=False)
+    render_welcome(console, version="0.1.0", provider="ollama", cwd="/w", color=False)
+    tips = console.export_text().splitlines()[-len(prompt_module.WELCOME_LINES):]
+    assert [line.strip() for line in tips] == [line.strip() for line in prompt_module.WELCOME_LINES]

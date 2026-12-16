@@ -1,3 +1,4 @@
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from k0ntrol.events import cost_parts, render_event
 from k0ntrol.frontends.banner import render_banner
 from k0ntrol.frontends.klog import Klog
 from k0ntrol.frontends.render import format_elapsed, gate_notes
+from k0ntrol.providers import agent_detail
 from k0ntrol.memory.reflect import (
     Reflector,
     apply_mem_decision,
@@ -82,7 +84,7 @@ def run_session(
             echo_input=echo_input,
             root=root,
             front=front,
-            commands=_commands(ui, show, config, root, klog or Klog().open),
+            commands=_commands(ui, show, config, root, klog or Klog().open, init),
             ask=lambda question: _run_ask(
                 question,
                 chat=chat,
@@ -221,11 +223,16 @@ def _closing(ui) -> None:
 
 
 def _commands(
-    ui, show: Callable[[str], None], config: dict, root: Path, klog: Callable[[Path], str]
+    ui,
+    show: Callable[[str], None],
+    config: dict,
+    root: Path,
+    klog: Callable[[Path], str],
+    init: Callable = init_chat_model,
 ) -> dict:
     """The slash commands besides the run commands, /ask and /quit."""
     help_ = ui.help if ui is not None else lambda: show(_HELP)
-    rows = lambda: _status_rows(config, root)  # noqa: E731
+    rows = lambda: _status_rows(config, root, init)  # noqa: E731
     status = (lambda: ui.status(rows())) if ui is not None else (lambda: _show_rows(show, rows()))
     commands = {"/help": help_, "?": help_, "/status": status}
     commands["/klog"] = lambda: _show_klog(show, klog, root)
@@ -263,19 +270,13 @@ _HELP = (
 )
 
 
-def _status_rows(config: dict, root: Path) -> list[tuple[str, str]]:
+def _status_rows(config: dict, root: Path, init: Callable) -> list[tuple[str, str]]:
     rows = [("cwd", str(root)), ("vcs", str(config.get("vcs") or "github"))]
     rows.append(("tracker", str(config.get("tracker") or "none")))
     rows.append(("test_cmd", str(config.get("test_cmd", ""))))
     for kind in ("agents", "helpers"):
-        rows += [(name, _model_text(entry)) for name, entry in (config.get(kind) or {}).items()]
+        rows += [(n, agent_detail(config, e, init, os.environ)) for n, e in (config.get(kind) or {}).items()]
     return rows
-
-
-def _model_text(entry: dict) -> str:
-    """``provider/model``, with ``· effort`` when one is set."""
-    effort = f" · {entry['effort']}" if entry.get("effort") else ""
-    return f"{entry.get('provider')}/{entry.get('model')}{effort}"
 
 
 def _show_rows(show: Callable[[str], None], rows: list[tuple[str, str]]) -> None:

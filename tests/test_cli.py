@@ -69,3 +69,14 @@ def test_ask_streams_the_answer_on_one_line(capsys, monkeypatch, tmp_path):
 
     assert main([]) == 0
     assert "an answer\nmodel chatty ok\n" in capsys.readouterr().out
+
+
+def test_help_says_bare_k0_opens_the_repl_and_doctor_is_honest_about_live(capsys):
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    out = capsys.readouterr().out
+    assert "REPL" in out
+    assert "without spending tokens" not in out
+    with pytest.raises(SystemExit):
+        main(["doctor", "--help"])
+    assert "--live" in capsys.readouterr().out
