@@ -33,7 +33,12 @@ HISTORY_LIMIT = 1000
 PLAIN_PROMPT = "› "
 INPUT_HINT = "? for shortcuts"
 CHOOSE_HINT = "↑/↓ to move · enter to select · 1-9 to pick"
-SHORTCUTS = "↑/↓ history · tab completes /commands · ctrl-c pauses a run · ctrl-d quits"
+SHORTCUTS = (
+    "shift+tab switches mode · tab completes /commands · ↑/↓ history",
+    "#<issue> takes a work item to a pull request · @<path> attaches a file",
+    "ctrl-a/ctrl-e line start/end · ctrl-u clears left · ctrl-w deletes a word",
+    "ctrl-c pauses a run · ctrl-d quits",
+)
 WELCOME_LINES = (
     "",
     "  Just type to ask about this repo · /help for commands · ? for shortcuts",
@@ -41,7 +46,9 @@ WELCOME_LINES = (
     "  Tips for getting started:",
     "  1. type a question: k0 answers and remembers the conversation",
     "  2. #<issue> takes a work item to a pull request",
-    "  3. /plan <idea> for new work · /implement #<ticket> or <task> to build it · shift+tab switches mode",
+    "  3. /plan <idea> for new work",
+    "  4. /implement #<ticket> or <task> to build it",
+    "  5. shift+tab switches mode",
 )
 _UP_KEYS = {"up", "k"}
 _DOWN_KEYS = {"down", "j"}
@@ -232,7 +239,8 @@ class Prompt:
             line.append(f"  {description}")
             self._console.print(line)
         self._console.print()
-        self._console.print(Text("  " + SHORTCUTS, style=DIM))
+        for line in SHORTCUTS:
+            self._console.print(Text("  " + line, style=DIM))
 
     def complete(self, text: str, state: int) -> str | None:
         matches = complete_command(text, self._commands)
