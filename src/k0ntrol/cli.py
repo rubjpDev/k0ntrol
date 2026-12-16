@@ -28,7 +28,7 @@ from k0ntrol.workflow.change import current_branch
 def main(argv: list[str] | None = None, *, init=init_chat_model) -> int:
     parser = argparse.ArgumentParser(
         prog="k0",
-        description="Local harness for coding agents.",
+        description="Local harness for coding agents. Run bare `k0` to open the REPL.",
     )
     parser.add_argument(
         "--version",
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None, *, init=init_chat_model) -> int:
     subparsers = parser.add_subparsers(dest="command")
     doctor_parser = subparsers.add_parser(
         "doctor",
-        help="check the provider setup without spending tokens",
+        help="check the setup; free checks spend no tokens, --live spends a few",
     )
     doctor_parser.add_argument(
         "--live",

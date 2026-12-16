@@ -293,15 +293,18 @@ def test_status_keeps_a_long_path_on_one_line_cut_from_the_left():
     assert rows[0].startswith("  cwd  …") and rows[0].endswith("/repo")
 
 
-def test_status_rows_show_the_effort_of_each_model():
+def test_status_rows_show_the_route_and_the_effort_sent():
     from pathlib import Path
 
+    from fakes import recording_init
     from k0ntrol.frontends.session import _status_rows
 
-    rows = dict(_status_rows({"agents": {"planner": {"provider": "anthropic", "model": "m", "effort": "high"},
-                                         "chatty": {"provider": "anthropic", "model": "h"}}}, Path("/r")))
-    assert rows["planner"] == "anthropic/m · high"
-    assert rows["chatty"] == "anthropic/h"
+    init = recording_init([], profiles={"any": {"reasoning_effort_levels": ["high"]}})
+    config = {"agents": {"planner": {"provider": "anthropic", "model": "m", "effort": "high"},
+                         "chatty": {"provider": "ollama", "model": "h"}}}
+    rows = dict(_status_rows(config, Path("/r"), init))
+    assert rows["planner"] == "anthropic/m · provider default · effort high"
+    assert rows["chatty"] == "ollama/h · http://localhost:11434 · effort none"
 
 
 def test_welcome_draws_the_project_service_badges_at_the_terminal_width():
