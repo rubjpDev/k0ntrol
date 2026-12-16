@@ -239,8 +239,8 @@ class Prompt:
             line.append(f"  {description}")
             self._console.print(line)
         self._console.print()
-        for line in SHORTCUTS:
-            self._console.print(Text("  " + line, style=DIM))
+        for shortcut in SHORTCUTS:
+            self._console.print(Text("  " + shortcut, style=DIM))
 
     def complete(self, text: str, state: int) -> str | None:
         matches = complete_command(text, self._commands)
