@@ -10,10 +10,9 @@ from dataclasses import dataclass
 
 from rich.text import Text
 
-from k0ntrol.frontends.theme import CHIP, DIM, ROLE, WHITE
+from k0ntrol.frontends import theme
 
 _GAP = "  "  # between two badges
-_ROLE_COLOR = ROLE
 
 
 @dataclass(frozen=True)
@@ -65,7 +64,7 @@ TRACKER_BADGES: dict[str, Badge] = {
 }
 
 VCS_BADGES: dict[str, Badge] = {
-    "github": _badge("GitHub", "code", {"w": WHITE},
+    "github": _badge("GitHub", "code", {"w": theme.WHITE},
                      ".w.....w.",
                      ".ww...ww.",
                      ".wwwwwww.",
@@ -113,7 +112,7 @@ LLM_BADGES: dict[str, Badge] = {
                       ".oo...oo.",
                       "...ooo..o",
                       ".......oo"),
-    "ollama": _badge("Ollama", "models", {"w": WHITE},
+    "ollama": _badge("Ollama", "models", {"w": theme.WHITE},
                      "..w...w..",
                      "..w...w..",
                      "..wwwww..",
@@ -131,7 +130,7 @@ LLM_BADGES: dict[str, Badge] = {
                        ".........",
                        "..lllll..",
                        "........."),
-    "openai": _badge("OpenAI", "models", {"w": WHITE},
+    "openai": _badge("OpenAI", "models", {"w": theme.WHITE},
                      "...www...",
                      ".ww...ww.",
                      "w..www..w",
@@ -163,7 +162,7 @@ LLM_BADGES: dict[str, Badge] = {
 
 def _chip(name: str) -> Badge:
     """Any other model provider: a plain chip with its name."""
-    return _badge(name, "models", {"g": CHIP, "d": "#4B5563"},
+    return _badge(name, "models", {"g": theme.CHIP, "d": "#4B5563"},
                   ".g.g.g.g.",
                   "ggggggggg",
                   ".gdddddg.",
@@ -216,7 +215,7 @@ def _icon_rows(badge: Badge) -> list[Text]:
 def _column(badge: Badge) -> list[Text]:
     """A badge's rows, each centred to the badge width."""
     width = _width(badge)
-    rows = [*_icon_rows(badge), Text(badge.name, style=DIM), Text(badge.role, style=_ROLE_COLOR)]
+    rows = [*_icon_rows(badge), Text(badge.name, style=theme.DIM), Text(badge.role, style=theme.ROLE)]
     for row in rows:
         row.align("center", width)
     return rows

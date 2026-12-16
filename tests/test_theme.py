@@ -64,7 +64,7 @@ def test_a_light_user_config_paints_the_module_constants(tmp_path):
     (tmp_path / ".k0ntrol" / "config.yaml").write_text("ui:\n  theme: light\n")
     code = (
         "from k0ntrol.frontends import theme, banner, diffview, badges;"
-        "print(theme.ACCENT, banner._LABEL_COLOR, badges._ROLE_COLOR)"
+        "print(theme.ACCENT, theme.DIM, theme.ROLE)"
     )
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
     out = subprocess.run(
@@ -90,3 +90,31 @@ def test_dumb_is_read_from_term():
 
 def test_ascii_spinner_frames_are_ascii():
     assert all(frame.isascii() for frame in theme.ASCII_SPINNER_FRAMES)
+
+
+@pytest.fixture
+def restore_theme():
+    before = theme.ACTIVE
+    yield
+    theme.apply(before)
+
+
+def test_applying_a_theme_changes_what_the_next_render_emits(restore_theme):
+    from rich.console import Console
+
+    from k0ntrol.frontends.prompt import render_welcome
+
+    def emitted() -> str:
+        console = Console(force_terminal=True, color_system="truecolor", width=80, record=True)
+        render_welcome(console, version="1", provider="p", cwd="/x", color=True)
+        return console.export_text(styles=True)
+
+    theme.apply("dark")
+    dark = emitted()
+    theme.apply("light")
+    light = emitted()
+
+    assert dark != light
+    assert theme.ACTIVE == "light"
+    assert theme.DIM == theme.PALETTES["light"]["dim"]
+    assert theme.GRADIENT_START == theme.GRADIENTS["light"][0]

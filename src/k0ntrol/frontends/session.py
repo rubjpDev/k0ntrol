@@ -508,9 +508,57 @@ def _work_label(kind: str, task: str) -> str:
     return f"/{kind} {clip(task, _WORK_MAX)}".strip()
 
 
+# What was happening at each workflow step, from the user's point of view.
+STEP_PHRASES = {
+    "planner": "planning",
+    "round_gate": "waiting for your answers",
+    "question_limit": "stopped at the question limit",
+    "limit_hit": "stopped at the retry limit",
+    "spec": "writing the spec",
+    "spec_gate": "waiting for your review of the spec",
+    "tickets": "splitting the work into tickets",
+    "ticket_gate": "waiting for your review of the tickets",
+    "publish_map": "publishing the map",
+    "publish_decisions": "publishing the decisions",
+    "publish_spec": "publishing the spec",
+    "publish_tickets": "publishing the tickets",
+    "map_gate": "waiting for your review of the map",
+    "pick_decision": "choosing the next decision",
+    "researcher": "researching",
+    "comment_findings": "posting the findings",
+    "decision_planner": "drafting the decision",
+    "decision_gate": "waiting for your decision",
+    "record_decision": "recording the decision",
+    "outcome": "drafting the outcome",
+    "outcome_gate": "waiting for your review of the outcome",
+    "apply": "applying the changes",
+    "seam": "choosing where to test",
+    "seam_gate": "waiting for you to confirm where to test",
+    "branch_setup": "setting up the branch",
+    "implementer": "writing the code",
+    "validator": "running the tests",
+    "publish": "opening the pull request",
+    "ci_gate": "checking the CI changes before pushing",
+    "ci_comment": "posting a note about the CI changes",
+    "ci_reject_comment": "posting a note that the CI changes were declined",
+    "push": "pushing the branch",
+    "conventions_review": "checking the code against the repo's conventions",
+    "post_conventions": "posting the conventions review",
+    "contract_review": "checking the code against the ticket",
+    "post_contract": "posting the ticket check",
+    "review_gate": "waiting for your review",
+    "review_comment": "posting your review notes",
+    "mark_ready": "marking the pull request ready",
+    "plan_feedback": "passing your feedback to the plan",
+    "diff_gate": "waiting for you to review the changes",
+    "recovery_gate": "waiting for you to choose how to recover",
+}
+
+
 def _resume_question(work: str, unfinished: Unfinished) -> str:
-    step = unfinished.node.replace("_", " ")
-    return f"resume {work} at the {step}?"
+    node = unfinished.node
+    step = STEP_PHRASES.get(node, node.replace("_", " "))
+    return f"resume {work} where it stopped: {step}?"
 
 
 def _show_resume(work: str, unfinished: Unfinished, show: Callable[[str], None]) -> None:
