@@ -2285,3 +2285,18 @@ def test_run_start_names_the_work_item_title(tmp_path):
     (start_event,) = [e for e in events(tmp_path) if e["kind"] == "run_start"]
     assert start_event["title"] == "Calc answers 42"
     assert "task" not in start_event
+
+
+def test_a_hung_fetch_stops_the_run_before_any_model_call(tmp_path):
+    item_repo(tmp_path)
+    tracker = FakeTracker(git_runner=git_runner_for(tmp_path))
+    ready_item(tracker)
+
+    def hung(branch, base):
+        raise TrackerError("git fetch timed out: check gh auth status")
+
+    tracker.create_branch = hung
+    with pytest.raises(TrackerError, match="check gh auth status"):
+        run_item(tmp_path, item_cfg(), tracker, workflow_builder())
+
+    assert not [e for e in events(tmp_path) if e["kind"] == "model"]

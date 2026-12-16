@@ -294,6 +294,7 @@ class LiveRenderer:
         self._clock = clock
         self._live: Live | None = None
         self._memory_denials = 0
+        self._note = ""
         self._stretch: _Stretch | None = None
         self._handlers: dict[str, Callable[[dict], None]] = {
             "run_start": self._on_run_start,
@@ -333,11 +334,22 @@ class LiveRenderer:
             self._console.print(location)
 
     def _on_working(self, event: dict) -> None:
-        """A model or tool call just started: show who and what, now."""
+        """A model or tool call just started: show who and what, now. A
+        ``note`` (a git fetch, #228) is shown as is until an empty one clears it."""
+        if "note" in event:
+            self._set_note(str(event["note"]))
+            return
         stretch = self._enter(event)
         if stretch is not None:
             stretch.activity = tool_label(event.get("tool"), event.get("path")) if event.get("tool") else "thinking"
             stretch.last_seen = self._clock()
+
+    def _set_note(self, note: str) -> None:
+        self._note = note
+        if note:
+            self._start_spinner()
+        else:
+            self._stop_spinner()
 
     def _on_model(self, event: dict) -> None:
         stretch = self._enter(event)
@@ -424,10 +436,12 @@ class LiveRenderer:
 
     def _spinner_text(self) -> Text:
         stretch = self._stretch
-        if stretch is None:
-            return Text("")
         now = self._clock()
         frame = SPINNER_FRAMES[int(now * _SPINNER_FPS) % len(SPINNER_FRAMES)]
+        if self._note:
+            return Text.assemble((f"{frame} ", ACCENT), (self._note, ACCENT))
+        if stretch is None:
+            return Text("")
         quiet = now - (stretch.last_seen or stretch.started)
         if quiet >= STALL_SECONDS:
             return _stalled_text(frame, stretch, quiet)

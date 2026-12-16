@@ -646,3 +646,11 @@ def test_other_path_guard_denials_stay_red(
     assert lines_of(console)[-1] == "  ⎿  ✗ Read(../x) denied (path_guard)"
     renderer({"kind": "run_end", "outcome": "done", "ms": 1})
     assert not any(".k0-mem" in line for line in lines_of(console))
+
+
+def test_a_working_note_is_the_spinner_text_until_cleared() -> None:
+    renderer = LiveRenderer(make_console(), spinner=False, clock=FakeClock())
+    renderer({"kind": "working", "note": "fetching origin…"})
+    assert renderer._spinner_text().plain[2:] == "fetching origin…"
+    renderer({"kind": "working", "note": ""})
+    assert renderer._spinner_text().plain == ""
