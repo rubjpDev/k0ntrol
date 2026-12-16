@@ -53,7 +53,12 @@ from pydantic import BaseModel, Field, model_validator
 from k0ntrol.events import META_AGENT, META_EFFORT, META_HELPER, WARNING_EVENT
 from k0ntrol.memory.index import custom_rules_text, custom_topology_text
 from k0ntrol.providers import build_chat_model
-from k0ntrol.search import NATIVE_SEARCH_AGENTS, native_search_provider, uses_native_search
+from k0ntrol.search import (
+    NATIVE_SEARCH_AGENTS,
+    native_search_provider,
+    search_provider_name,
+    uses_native_search,
+)
 from k0ntrol.tools.bulk_read import make_bulk_read
 from k0ntrol.tools.errors import ToolError
 from k0ntrol.tools.fetch_url import make_fetch_url
@@ -357,19 +362,33 @@ _MISSING_OUTPUT = {
 _SEAM_DROP = ("write_file", "edit_file", "run_tests")
 
 
-def allowlist_for(name: str, *, tracker: bool, read_only: bool = False) -> tuple[str, ...]:
+def allowlist_for(
+    name: str, *, tracker: bool, read_only: bool = False, cfg: dict | None = None
+) -> tuple[str, ...]:
     """Agent ``name``'s allowlist for this run.
 
     Without a tracker (no work item), the tracker
     reads drop off the allowlist; the agent can never see the tool.
-    ``read_only`` drops the mutating tools for proposal phases.
+    ``read_only`` drops the mutating tools for proposal phases. PLANNER
+    and RESEARCHER have no ``web_search`` unless ``cfg`` configures a
+    search provider or native search (ADR 0017).
     """
     names = ALLOWLISTS[name]
+    names = _searchless(names, cfg or {}, name)
     if read_only:
         names = _without(names, _SEAM_DROP)
     if tracker:
         return names
     return _without(names, _TRACKER_TOOLS)
+
+
+def _searchless(names: tuple[str, ...], cfg: dict, name: str) -> tuple[str, ...]:
+    """``names`` without ``web_search`` for a network agent with no search."""
+    if name not in NATIVE_SEARCH_AGENTS:
+        return names
+    if search_provider_name(cfg) is not None or uses_native_search(cfg, name):
+        return names
+    return _without(names, ("web_search",))
 
 
 def _without(names: tuple[str, ...], dropped: tuple[str, ...]) -> tuple[str, ...]:
@@ -409,7 +428,7 @@ def agent_tools(
     """
     try:
         names = allowlist_for(
-            name, tracker=tracker is not None, read_only=read_only
+            name, tracker=tracker is not None, read_only=read_only, cfg=cfg
         )
     except KeyError:
         raise ValueError(f"unknown agent: {name!r}") from None
@@ -453,6 +472,8 @@ def build_agent(
     `Rules.md` and topology when someone has edited them.
     """
     entry = cfg["agents"][name]
+    if allowlist is None:
+        allowlist = _searchless(ALLOWLISTS[name], cfg, name)
     checked = _check_allowlist(name, tools, allowlist)
     model = build_chat_model(cfg, entry, init=init)
     middleware: list[AgentMiddleware] = [

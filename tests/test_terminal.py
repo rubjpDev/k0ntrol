@@ -204,7 +204,7 @@ def test_session_stats_sum_tokens_and_estimate_cost():
     stats.add({"kind": "tool", "tool": "read_file"})
     now[0] = 125
 
-    assert stats.summary() == ["2m 5s", "↑ 1M ↓ 100k", "≈ $0.27"]
+    assert stats.summary() == ["2m 5s elapsed", "↑ 1M ↓ 100k", "≈ $0.27"]
     stats.add({"kind": "model", "provider": "anthropic", "model": "claude-opus-5-5",
                "tokens_in": 10, "tokens_out": 10})
     assert stats.summary()[-1] == "≈ $0.27+"  # one call had no known price

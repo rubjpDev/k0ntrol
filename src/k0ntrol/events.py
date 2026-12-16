@@ -250,9 +250,14 @@ class EventWriter:
         resumed: bool | None = None,
         session: str | None = None,
         question: str | None = None,
+        title: str | None = None,
+        task: str | None = None,
+        worktree: str | None = None,
     ) -> dict:
-        """Emit `run_start`. `work_item`, `resumed` and `session` (the REPL
-        sitting's id) only when they apply."""
+        """Emit `run_start`. `work_item` (with its `title`), `task` (a
+        free-form run's text), `worktree` (a linked worktree's path),
+        `resumed` and `session` (the REPL sitting's id) only when they
+        apply."""
         return self.emit(
             "run_start",
             run_kind=run_kind,
@@ -262,6 +267,9 @@ class EventWriter:
             resumed=resumed,
             session=session,
             question=question,
+            title=title,
+            task=task,
+            worktree=worktree,
         )
 
     def gate(

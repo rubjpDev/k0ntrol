@@ -115,8 +115,8 @@ class SessionStats:
         self.cost += cost
 
     def summary(self) -> list[str]:
-        """``12m``, ``↑ 45.2k ↓ 3.1k``, ``≈ $0.04``: the parts there is data for."""
-        parts = [format_elapsed(self._clock() - self._start)]
+        """``12m elapsed``, ``↑ 45.2k ↓ 3.1k``, ``≈ $0.04``: the parts there is data for."""
+        parts = [f"{format_elapsed(self._clock() - self._start)} elapsed"]
         if self.tokens_in or self.tokens_out:
             parts.append(f"↑ {format_tokens(self.tokens_in)} ↓ {format_tokens(self.tokens_out)}")
         if self.cost or self.cost_complete and self.tokens_in:

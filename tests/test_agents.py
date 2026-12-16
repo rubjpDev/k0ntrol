@@ -64,7 +64,7 @@ def test_agent_tools_equal_the_allowlist(tmp_path):
         tools = agent_tools(
             name,
             root=tmp_path,
-            cfg={"test_cmd": "pytest -q"},
+            cfg={"test_cmd": "pytest -q", "search": {"provider": "brave"}},
             tracker=None if name == "chatty" else _tracker(),
         )
         assert all(isinstance(t, BaseTool) for t in tools)
@@ -76,13 +76,13 @@ def test_planner_and_researcher_tool_allowlists_are_exact(tmp_path):
     planner = agent_tools(
         "planner",
         root=tmp_path,
-        cfg={"test_cmd": "pytest -q"},
+        cfg={"test_cmd": "pytest -q", "search": {"provider": "brave"}},
         tracker=tracker,
     )
     researcher = agent_tools(
         "researcher",
         root=tmp_path,
-        cfg={"test_cmd": "pytest -q"},
+        cfg={"test_cmd": "pytest -q", "search": {"provider": "brave"}},
         tracker=tracker,
     )
 
@@ -194,6 +194,17 @@ def test_native_search_is_off_without_the_switch():
     assert uses_native_search(cfg, "planner") is False
     cfg["search"] = {"provider": "brave"}
     assert uses_native_search(cfg, "planner") is False
+
+
+@pytest.mark.parametrize("name", ["planner", "researcher"])
+def test_no_search_configured_leaves_web_search_off_the_allowlist(tmp_path, name):
+    tools = agent_tools(name, root=tmp_path, cfg={}, tracker=_tracker())
+    assert "web_search" not in {t.name for t in tools}
+    assert "web_search" not in allowlist_for(name, tracker=True, cfg={})
+    configured = allowlist_for(
+        name, tracker=True, cfg={"search": {"provider": "brave"}}
+    )
+    assert "web_search" in configured
 
 
 def test_agent_tools_swap_the_search_slot_for_the_provider_tool(tmp_path):

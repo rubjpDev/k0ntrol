@@ -131,6 +131,20 @@ def current_branch(root: Path) -> str | None:
     return result.stdout.strip() or None
 
 
+def linked_worktree(root: Path) -> Path | None:
+    """``root``'s path when it is a linked git worktree, else ``None``.
+
+    A linked worktree's ``--git-dir`` differs from the repository's
+    ``--git-common-dir``; a main checkout's two are the same.
+    """
+    result = _git(root, "rev-parse", "--git-dir", "--git-common-dir")
+    dirs = result.stdout.split("\n")
+    if result.returncode != 0 or len(dirs) < 2:
+        return None
+    git_dir, common = ((root / d).resolve() for d in dirs[:2])
+    return root.resolve() if git_dir != common else None
+
+
 def head_sha(root: Path) -> str:
     """The commit ``HEAD`` points at, or "" outside a git repo."""
     return _git(root, "rev-parse", "HEAD").stdout.strip()
