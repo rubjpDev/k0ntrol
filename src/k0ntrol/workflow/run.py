@@ -44,6 +44,7 @@ from k0ntrol.events import (  # noqa: E402
     EventWriter,
     EventWriteError,
     ProgressRenderer,
+    RunHeader,
     events_path,
     new_run_id,
     run_cost,
@@ -231,10 +232,15 @@ def start(
         try:
             ctx.writer.run_start(
                 kind,
-                work_item=item.qualified_ref if item else None,
                 version=__version__,
                 session=session,
-                **_header(kind, item, input_text, root),
+                **_header(
+                    kind,
+                    item.qualified_ref if item else None,
+                    item.title if item else None,
+                    input_text,
+                    root,
+                ),
             )
             graph.invoke(
                 _initial_state(
@@ -571,36 +577,40 @@ def _implement_preflight(kind: str, item, root: Path, run_id: str) -> None:
         _snapshot_worktree(root, run_id)
 
 
-def _header(kind: str, item, input_text: str, root: Path) -> dict:
-    """What the run header names: a ``/research <question>`` its question;
-    every other run its work — the item's title, or the free-form task —
-    plus where it works: the branch and a linked worktree's path (#228)."""
-    if kind == "research" and item is None:
-        return {"question": input_text}
-    work = (
-        {"title": item.title} if item is not None else {"task": str(input_text).strip()}
-    )
-    return {**work, **_location(root)}
+def _header(
+    kind: str, work_item: str | None, title: str | None, text, root: Path
+) -> dict:
+    """The ``run_start`` fields naming the work (#228): the item and its
+    title; else a ``/research`` question or a free-form task. A research
+    question has no location; every other run adds its branch and a linked
+    worktree's path."""
+    if work_item is None and kind == "research":
+        return RunHeader(question=text).fields()
+    task = None if work_item or text is None else str(text).strip()
+    return RunHeader(
+        work_item=work_item,
+        title=title,
+        task=task,
+        branch=current_branch(root),
+        worktree=_worktree_path(root),
+    ).fields()
 
 
-def _location(root: Path) -> dict:
+def _worktree_path(root: Path) -> str | None:
     worktree = linked_worktree(root)
-    return {
-        "branch": current_branch(root),
-        "worktree": str(worktree) if worktree else None,
-    }
+    return str(worktree) if worktree else None
 
 
 def _resume_header(kind: str, values: dict, root: Path) -> dict:
     """The resumed run's header: the same work and location as its start."""
     ref = values.get("item_ref")
-    if ref:
-        work = {"work_item": f"#{ref}", "title": values.get("item_title")}
-    elif kind == "research":
-        return {"question": values.get("task")}
-    else:
-        work = {"task": values.get("task")}
-    return {**work, **_location(root)}
+    return _header(
+        kind,
+        f"#{ref}" if ref else None,
+        values.get("item_title"),
+        values.get("task"),
+        root,
+    )
 
 
 _LOCAL_ONLY = (

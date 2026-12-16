@@ -11,7 +11,7 @@ from langchain.chat_models import init_chat_model
 from k0ntrol import __version__
 from k0ntrol.frontends.ask import answer_ask
 from k0ntrol.config import ConfigError, load_config
-from k0ntrol.events import cost_parts, render_event
+from k0ntrol.events import clip, cost_parts, render_event
 from k0ntrol.frontends.banner import render_banner
 from k0ntrol.frontends.klog import Klog
 from k0ntrol.frontends.render import format_elapsed, gate_notes
@@ -516,8 +516,7 @@ _WORK_MAX = 60
 
 def _work_label(kind: str, task: str) -> str:
     """``/implement #42``: the run's kind and work item, a long task cut."""
-    task = task if len(task) <= _WORK_MAX else task[: _WORK_MAX - 1] + "…"
-    return f"/{kind} {task}".strip()
+    return f"/{kind} {clip(task, _WORK_MAX)}".strip()
 
 
 def _resume_question(work: str, unfinished: Unfinished) -> str:
