@@ -24,7 +24,8 @@ from rich.text import Text
 from k0ntrol.config import AGENTS, HELPERS, VCS_TRACKERS, load_config
 from k0ntrol.credentials import save_credential
 from k0ntrol.frontends.prompt import Prompt
-from k0ntrol.frontends.theme import BORDER, BULLET, DIM, OK, WARN, background_from_env
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import BULLET, background_from_env
 from k0ntrol.init_flow import (
     _CLAUDE_TIER_MODELS,
     _TIER_EFFORT,
@@ -71,7 +72,7 @@ def run_project_setup(root: Path, prompt: Prompt, console: Console) -> Path:
     vcs = _ask_vcs(root, prompt)
     tracker = _ask_tracker(vcs, prompt)
     if vcs != "github" or tracker != "github":
-        console.print(Text(_UNSHIPPED, style=WARN))
+        console.print(Text(_UNSHIPPED, style=theme.WARN))
     answers = {
         "vcs": vcs,
         "tracker": tracker,
@@ -272,9 +273,9 @@ def ask_background(
     return prompt.choose("Terminal background?", options)
 
 
-def save_background(home: Path, theme: str) -> Path:
+def save_background(home: Path, name: str) -> Path:
     """Write ``ui.theme`` to the user config; other settings stay."""
-    return _write_user_config(home, {"ui": {"theme": theme}})
+    return _write_user_config(home, {"ui": {"theme": name}})
 
 
 _NO_LOCAL_MODELS = [
@@ -312,8 +313,8 @@ def _installed_models(
     except Exception:
         models, problem = [], f"{name} is not reachable at {base_url}."
     if not models:
-        console.print(Text(f"  {problem}", style=WARN))
-        console.print(Text(f"  Start {name} and pull a model that can call tools.", style=DIM))
+        console.print(Text(f"  {problem}", style=theme.WARN))
+        console.print(Text(f"  Start {name} and pull a model that can call tools.", style=theme.DIM))
     return models
 
 
@@ -416,7 +417,7 @@ def _ask_credential(
     name = _BEDROCK_KEY if provider == "bedrock" else names[0]
     value = read_secret(f"{name} (hidden as you type, enter to skip): ").strip()
     if not value:
-        console.print(Text("  No key entered; nothing saved.", style=WARN))
+        console.print(Text("  No key entered; nothing saved.", style=theme.WARN))
         return
     save_credential(home, name, value)
     _print_ok(console, f"Saved {name} to ~/.k0ntrol/credentials")
@@ -466,12 +467,12 @@ def _kept_settings(path: Path) -> dict:
 
 
 def _print_title(console: Console, title: str, hint: str) -> None:
-    body = Group(Text(title, style="bold"), Text(hint, style=DIM))
-    console.print(Panel(body, box=box.ROUNDED, border_style=BORDER, expand=False))
+    body = Group(Text(title, style="bold"), Text(hint, style=theme.DIM))
+    console.print(Panel(body, box=box.ROUNDED, border_style=theme.BORDER, expand=False))
 
 
 def _print_ok(console: Console, message: str) -> None:
-    console.print(Text(f"{BULLET} {message}", style=OK))
+    console.print(Text(f"{BULLET} {message}", style=theme.OK))
 
 
 def _print_summary(console: Console, config: dict) -> None:
@@ -479,10 +480,10 @@ def _print_summary(console: Console, config: dict) -> None:
     for name, entry in _summary_entries(config):
         effort = entry.get("effort")
         model = f"{entry['model']} · {effort}" if effort else entry["model"]
-        table.add_row(Text(name, style=DIM), model)
+        table.add_row(Text(name, style=theme.DIM), model)
     _print_ok(console, "Saved ~/.k0ntrol/config.yaml")
     console.print(table)
-    console.print(Text("  check it with /status · k0 doctor --live", style=DIM))
+    console.print(Text("  check it with /status · k0 doctor --live", style=theme.DIM))
 
 
 def _summary_entries(config: dict) -> list[tuple[str, dict]]:

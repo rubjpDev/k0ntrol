@@ -35,7 +35,8 @@ from k0ntrol.frontends.setup import (
     save_background,
 )
 from k0ntrol.pricing import estimate_cost
-from k0ntrol.frontends.theme import ACCENT, BULLET, DIM, ERROR, WARN
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import BULLET
 
 COMMANDS = {
     "/ask": "ask a question about this repo",
@@ -228,7 +229,7 @@ class Terminal:
     def stream(self, delta: str) -> None:
         if not self._answering:
             self._settle()
-            self._console.print(Text(f"{BULLET} ", style=ACCENT), end="")
+            self._console.print(Text(f"{BULLET} ", style=theme.ACCENT), end="")
             self._answering = True
             delta = delta.lstrip()
         # soft_wrap: rich cannot know the cursor column between chunks, so
@@ -273,7 +274,7 @@ class Terminal:
         room = self._console.width - width - 4
         for name, value in rows:
             line = Text("  ")
-            line.append(name.ljust(width), style=DIM)
+            line.append(name.ljust(width), style=theme.DIM)
             line.append(f"  {fit_left(value, room)}")
             self._console.print(line)
 
@@ -282,7 +283,9 @@ class Terminal:
         if needs_project_setup(root):
             run_project_setup(root, self._prompt, self._console)
         if needs_provider_setup(home):
-            save_background(home, ask_background(self._prompt))
+            background = ask_background(self._prompt)
+            save_background(home, background)
+            theme.apply(background)  # the rest of this session already uses it
             self._setup_provider(root, home)
 
     def configure(self, root: Path, home: Path) -> None:
@@ -378,9 +381,9 @@ def line_style(text: str) -> str:
     """Failures read red, pauses amber; every other session line is plain."""
     head = text.split(":", 1)[0]
     if "failed" in head or text.startswith("refusing"):
-        return ERROR
+        return theme.ERROR
     if text.startswith(("run paused", "answer interrupted")):
-        return WARN
+        return theme.WARN
     return ""
 
 

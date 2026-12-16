@@ -28,7 +28,8 @@ from typing import TextIO
 
 from rich.cells import cell_len
 
-from k0ntrol.frontends.theme import ACCENT, BRAND, DIM, OK, POINTER
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import POINTER
 
 try:
     import termios
@@ -60,9 +61,9 @@ class Mode:
 
 
 DEFAULT_MODES = (
-    Mode("chat", BRAND, "ask about this repo"),
-    Mode("plan", ACCENT, "new work: Q&A, then a spec and its tickets"),
-    Mode("implement", OK, "build #<ticket> or a task, test-first"),
+    Mode("chat", "brand", "ask about this repo"),
+    Mode("plan", "accent", "new work: Q&A, then a spec and its tickets"),
+    Mode("implement", "ok", "build #<ticket> or a task, test-first"),
 )
 _PREFIX_MODES = {
     "/plan": "plan",
@@ -423,16 +424,16 @@ def crop(text: str, columns: int) -> str:
 def _top_border(mode: Mode, width: int, color: bool) -> str:
     label = f" {mode.name} "
     fill = "─" * max(0, width - 3 - len(label))
-    return paint(f"╭─{label}{fill}╮", mode.color, color)
+    return paint(f"╭─{label}{fill}╮", theme.colour(mode.color), color)
 
 
 def _bottom_border(mode: Mode, width: int, color: bool) -> str:
-    return paint("╰" + "─" * (width - 2) + "╯", mode.color, color)
+    return paint("╰" + "─" * (width - 2) + "╯", theme.colour(mode.color), color)
 
 
 def _row(index: int, text: str, shown: str, mode: Mode, width: int, color: bool) -> str:
-    edge = paint("│", mode.color, color)
-    lead = paint(POINTER, mode.color, color) if index == 0 else " "
+    edge = paint("│", theme.colour(mode.color), color)
+    lead = paint(POINTER, theme.colour(mode.color), color) if index == 0 else " "
     pad = " " * (text_width(width) - cell_len(text))
     return f"{edge} {lead} {shown}{pad} {edge}"
 
@@ -440,7 +441,7 @@ def _row(index: int, text: str, shown: str, mode: Mode, width: int, color: bool)
 def _content_rows(state: EditorState, mode: Mode, width: int, color: bool) -> list[str]:
     if not state.buffer:
         hint = crop(mode.hint, text_width(width))
-        return [_row(0, hint, paint(hint, DIM, color), mode, width, color)]
+        return [_row(0, hint, paint(hint, theme.DIM, color), mode, width, color)]
     rows = layout(state, width)
     return [
         _row(i, state.buffer[a:b], state.buffer[a:b], mode, width, color)
@@ -463,7 +464,7 @@ def render_box(
         _top_border(mode, width, color),
         *_content_rows(state, mode, width, color),
         _bottom_border(mode, width, color),
-        paint("  " + crop(status, width - 2), DIM, color),
+        paint("  " + crop(status, width - 2), theme.DIM, color),
     ]
 
 
@@ -540,7 +541,7 @@ class LineEditor:
             self._erase()
             raise
         self._erase()
-        self._write(paint(f"{POINTER} {text}", DIM, self._color) + "\n")
+        self._write(paint(f"{POINTER} {text}", theme.DIM, self._color) + "\n")
         self._remember(text)
         return mode, text
 

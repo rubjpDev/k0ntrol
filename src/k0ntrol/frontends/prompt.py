@@ -15,7 +15,8 @@ from rich.console import Console
 from rich.text import Text
 
 from k0ntrol.frontends.banner import render_banner
-from k0ntrol.frontends.theme import ACCENT, BORDER, BRAND, DIM, ELBOW, POINTER
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import ELBOW, POINTER
 
 try:
     import readline
@@ -71,7 +72,7 @@ def render_welcome(
     )
     console.print(Text.from_ansi(banner), end="")
     for line in WELCOME_LINES:
-        console.print(Text(line, style=DIM))
+        console.print(Text(line, style=theme.DIM))
 
 
 def complete_command(text: str, commands: Mapping[str, str]) -> list[str]:
@@ -207,7 +208,7 @@ class Prompt:
             return self._read_input(PLAIN_PROMPT)
         self._draw_frame()
         try:
-            line = self._read_input(self._styled(POINTER + " ", BRAND))
+            line = self._read_input(self._styled(POINTER + " ", theme.BRAND))
         except BaseException:
             self._raw("\x1b[3B")  # below the frame, so the next output is clean
             raise
@@ -218,7 +219,7 @@ class Prompt:
     def ask_text(self, label: str) -> str:
         if not self._tty:
             return self._read_input(f"{label} {PLAIN_PROMPT}")
-        return self._read_input(self._styled(label, DIM) + f" {POINTER} ")
+        return self._read_input(self._styled(label, theme.DIM) + f" {POINTER} ")
 
     def choose(
         self,
@@ -235,12 +236,12 @@ class Prompt:
         width = max((len(name) for name in self._commands), default=0)
         for name, description in sorted(self._commands.items()):
             line = Text("  ")
-            line.append(name.ljust(width), style=ACCENT)
+            line.append(name.ljust(width), style=theme.ACCENT)
             line.append(f"  {description}")
             self._console.print(line)
         self._console.print()
         for shortcut in SHORTCUTS:
-            self._console.print(Text("  " + shortcut, style=DIM))
+            self._console.print(Text("  " + shortcut, style=theme.DIM))
 
     def complete(self, text: str, state: int) -> str | None:
         matches = complete_command(text, self._commands)
@@ -254,19 +255,19 @@ class Prompt:
         self._console.file.flush()
 
     def _draw_frame(self) -> None:
-        rule = Text("─" * self._console.width, style=BORDER)
+        rule = Text("─" * self._console.width, style=theme.BORDER)
         self._console.print(rule, overflow="crop", no_wrap=True)
         self._raw("\n")
         self._console.print(rule, overflow="crop", no_wrap=True)
         hint = self._status() if self._status is not None else INPUT_HINT
-        self._console.print(Text("  " + hint, style=DIM), overflow="ellipsis", no_wrap=True)
+        self._console.print(Text("  " + hint, style=theme.DIM), overflow="ellipsis", no_wrap=True)
         self._raw("\x1b[3A")
 
     def _replace_frame(self, line: str) -> None:
         """The submitted line stays in the scrollback as one dim ``❯`` line,
         without the rules and the hint (Claude Code's history)."""
         self._raw("\x1b[2A" + "\x1b[2K\n" * 4 + "\x1b[4A")
-        self._console.print(Text(f"{POINTER} {line}", style=DIM))
+        self._console.print(Text(f"{POINTER} {line}", style=theme.DIM))
 
     def _choose_by_line(
         self, question: str, options: list[tuple[str, str]], disabled: Collection[str]
@@ -277,7 +278,7 @@ class Prompt:
             choice = parse_choice(self._read_input(PLAIN_PROMPT), options)
             if choice is not None and choice not in disabled:
                 return choice
-            self._console.print(Text(f"Answer {keys} or 1-{len(options)}.", style=DIM))
+            self._console.print(Text(f"Answer {keys} or 1-{len(options)}.", style=theme.DIM))
 
     def _choose_with_keys(
         self,
@@ -303,7 +304,7 @@ class Prompt:
             self._raw("\x1b[2K")
             self._console.print(_option_line(position, label, position == index))
         self._raw("\x1b[2K")
-        self._console.print(Text("  " + CHOOSE_HINT, style=DIM))
+        self._console.print(Text("  " + CHOOSE_HINT, style=theme.DIM))
 
     def _redraw_options(self, options: list[tuple[str, str]], index: int) -> None:
         self._raw(f"\x1b[{len(options) + 1}A")
@@ -313,7 +314,7 @@ class Prompt:
         """Replace the menu and its hint with the chosen answer."""
         lines = len(options) + 1
         self._raw(f"\x1b[{lines}A" + "\x1b[2K\n" * lines + f"\x1b[{lines}A")
-        self._console.print(Text.assemble((f"  {ELBOW}  ", DIM), (options[index][1], ACCENT)))
+        self._console.print(Text.assemble((f"  {ELBOW}  ", theme.DIM), (options[index][1], theme.ACCENT)))
 
     def _setup_readline(self) -> None:
         readline.set_completer(self.complete)
@@ -341,7 +342,7 @@ class Prompt:
 
 def _option_line(position: int, label: str, selected: bool) -> Text:
     marker = f"{POINTER} " if selected else "  "
-    return Text(f"{marker}{position + 1}. {label}", style=ACCENT if selected else "")
+    return Text(f"{marker}{position + 1}. {label}", style=theme.ACCENT if selected else "")
 
 
 def _is_tty() -> bool:

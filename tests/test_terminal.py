@@ -483,3 +483,19 @@ def test_first_run_asks_the_background_before_the_models(tmp_path, monkeypatch):
     saved = yaml.safe_load((home / ".k0ntrol" / "config.yaml").read_text())
     assert saved["ui"] == {"theme": "light"}  # option 2 is light when dark is preselected
     assert saved["agents"]
+
+
+def test_first_run_applies_the_chosen_background_at_once(tmp_path, monkeypatch):
+    from k0ntrol.frontends import theme
+
+    monkeypatch.delenv("COLORFGBG", raising=False)
+    (tmp_path / "repo").mkdir()
+    ui, _ = terminal(["2", "ollama", "custom", *["1"] * 6])
+    monkeypatch.setattr("k0ntrol.frontends.setup._default_lister", lambda *_: ["m"])
+    before = theme.ACTIVE
+    try:
+        theme.apply("dark")
+        ui.first_run(tmp_path / "repo", tmp_path / "home")
+        assert theme.ACTIVE == "light"
+    finally:
+        theme.apply(before)
