@@ -10,6 +10,29 @@ Versioning: a stable release is `x.y.0`, and a patch release `x.y.z` with `z > 0
 
 - **PyPI package** `k0ntrol-cli`: `uv tool install "k0ntrol-cli[openai]"` installs k0 without cloning the repo. PyPI refuses the name `k0ntrol` as too close to `kontrol`. Pushing a release tag publishes it through PyPI Trusted Publishing ([#224](https://github.com/rubjpDev/k0ntrol/issues/224)).
 
+## [0.1.1-unstable] - 2026-12-16
+
+A polish pass on the 0.1.0 UI and wording, tracked in [#218](https://github.com/rubjpDev/k0ntrol/issues/218). Release notes: [docs/releases/0.1.1-unstable.md](docs/releases/0.1.1-unstable.md).
+
+### Added
+
+- **Light terminal palette** and a `ui.theme` setup question; `TERM=dumb` gets an ASCII front ([#230](https://github.com/rubjpDev/k0ntrol/issues/230)).
+- **Group picker for Mem.md proposals:** two or more pending proposals are offered together as approve all, reject all or pick some, in the UI and in the plain session ([#181](https://github.com/rubjpDev/k0ntrol/issues/181)).
+- **Fuller shortcuts list,** opened at once by `?` on an empty prompt ([#227](https://github.com/rubjpDev/k0ntrol/issues/227)).
+
+### Changed
+
+- **Run output names the work:** the header shows the issue and title instead of the branch, the done line prints the PR URL and `/plan`'s published issues, and expected `.k0-mem` denials collapse to one dim line per run ([#228](https://github.com/rubjpDev/k0ntrol/issues/228)).
+- **Help, doctor and `/status`** say what k0 will do: the REPL, the route, the effort sent and the `gh` login ([#227](https://github.com/rubjpDev/k0ntrol/issues/227)).
+- **Gates and prompts** say what each answer does ([#229](https://github.com/rubjpDev/k0ntrol/issues/229)).
+- **Agent prompts** say what good output looks like ([#217](https://github.com/rubjpDev/k0ntrol/issues/217)).
+- **Setup suggests pytest** only when `pyproject.toml` declares it (project, optional or group dependencies) or `uv.lock` lists it. `setup.cfg` or `pytest.ini` alone no longer suggest it ([#227](https://github.com/rubjpDev/k0ntrol/issues/227)).
+
+### Fixed
+
+- **Fetch** never prompts and gives up after 60 s, with a spinner while it runs ([#228](https://github.com/rubjpDev/k0ntrol/issues/228)).
+- **PLANNER and RESEARCHER** lose `web_search` when no search is configured ([#228](https://github.com/rubjpDev/k0ntrol/issues/228)).
+
 ## [0.1.0] - 2026-11-24
 
 The first stable release. k0 moves from a single-pass pipeline to a LangGraph workflow: plan with a human, build one ticket at a time test-first, review twice, and let the human merge. Release evidence: [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
@@ -64,5 +87,6 @@ The first stable release. k0 moves from a single-pass pipeline to a LangGraph wo
 - **GitHub is the only tracker.** GitLab, Linear and Jira are marked "coming soon" in setup.
 - **UI polish** from the 0.1.0 pass is tracked for 0.1.1 in [#215](https://github.com/rubjpDev/k0ntrol/issues/215).
 
-[Unreleased]: https://github.com/rubjpDev/k0ntrol/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rubjpDev/k0ntrol/compare/v0.1.1-unstable...HEAD
+[0.1.1-unstable]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.1-unstable
 [0.1.0]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.0
