@@ -13,37 +13,56 @@ import os
 import re
 import unicodedata
 from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import yaml
 
-PALETTES: dict[str, dict[str, str]] = {
-    "dark": {
-        "accent": "#A78BFA",  # violet: bullets, pointer, active option
-        "brand": "#5EEAD4",  # teal: the k0 logo's start colour, prompts
-        "dim": "#9CA3AF",  # grey: secondary text, hints, timings
-        "border": "#374151",  # dark grey: panels, rules
-        "ok": "#4ADE80",  # green: success, approvals, added lines
-        "error": "#F87171",  # red: failures, denials, removed lines
-        "warn": "#FBBF24",  # amber: limits, warnings, pauses
-        "role": "#6B7280",  # badge role labels
-        "white": "#E5E7EB",  # badge icons drawn in white
-        "chip": "#9CA3AF",  # a plain provider chip
-    },
-    # Darker shades of the same hues, for a light terminal background.
-    "light": {
-        "accent": "#6D28D9",
-        "brand": "#0F766E",
-        "dim": "#4B5563",
-        "border": "#6B7280",
-        "ok": "#15803D",
-        "error": "#B91C1C",
-        "warn": "#B45309",
-        "role": "#4B5563",
-        "white": "#1F2937",
-        "chip": "#4B5563",
-    },
-}
+
+@dataclass(frozen=True)
+class Palette:
+    """One value per colour name; the field list is the only list of names."""
+
+    accent: str  # violet: bullets, pointer, active option
+    brand: str  # teal: the k0 logo's start colour, prompts
+    dim: str  # grey: secondary text, hints, timings
+    border: str  # panels, rules
+    ok: str  # green: success, approvals, added lines
+    error: str  # red: failures, denials, removed lines
+    warn: str  # amber: limits, warnings, pauses
+    role: str  # badge role labels
+    white: str  # badge icons drawn in white
+    chip: str  # a plain provider chip
+
+
+DARK = Palette(
+    accent="#A78BFA",
+    brand="#5EEAD4",
+    dim="#9CA3AF",
+    border="#374151",
+    ok="#4ADE80",
+    error="#F87171",
+    warn="#FBBF24",
+    role="#6B7280",
+    white="#E5E7EB",
+    chip="#9CA3AF",
+)
+# Darker shades of the same hues, for a light terminal background.
+LIGHT = Palette(
+    accent="#6D28D9",
+    brand="#0F766E",
+    dim="#4B5563",
+    border="#6B7280",
+    ok="#15803D",
+    error="#B91C1C",
+    warn="#B45309",
+    role="#4B5563",
+    white="#1F2937",
+    chip="#4B5563",
+)
+PALETTES: dict[str, dict[str, str]] = {"dark": asdict(DARK), "light": asdict(LIGHT)}
+
+
 def _rgb(hex_colour: str) -> tuple[int, int, int]:
     return int(hex_colour[1:3], 16), int(hex_colour[3:5], 16), int(hex_colour[5:7], 16)
 
@@ -86,6 +105,7 @@ def _home() -> Path:
 
 
 ACTIVE = "dark"
+# One declaration per Palette field, so type checkers and editors see the names.
 ACCENT = BRAND = DIM = BORDER = OK = ERROR = WARN = ROLE = WHITE = CHIP = ""
 GRADIENT_START: tuple[int, int, int] = (0, 0, 0)
 GRADIENT_END: tuple[int, int, int] = (0, 0, 0)
