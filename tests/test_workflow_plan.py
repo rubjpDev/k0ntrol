@@ -1590,3 +1590,12 @@ def test_the_planner_keeps_the_glossary_ticket_and_writes_no_tests_only_ticket()
     text = (files("k0ntrol") / "prompts" / "planner.md").read_text(encoding="utf-8")
     assert "GLOSSARY.md" in text and "docs/adr/" in text
     assert "tests-only ticket" in text
+
+
+def test_plan_outcome_links_the_published_spec_and_tickets(tmp_path):
+    """The done line can name each published issue (#228)."""
+    outcome, tracker = to_published(tmp_path)
+
+    assert [ref for ref, _ in outcome.published][0] == "1"
+    assert len(outcome.published) >= 2
+    assert all(url.endswith(f"/issues/{ref}") for ref, url in outcome.published)

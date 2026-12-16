@@ -576,15 +576,18 @@ def _show_refusal(error: RunRefused, show: Callable[[str], None]) -> None:
 
 
 def _outcome_text(result: Outcome) -> str:
-    """``done in 4m 12s · implementer ×2 · validator red ×1 · 37 model
-    calls`` — the run's one-line cost (#150); a run the broken log ended
-    (no ``ms``) keeps the bare ``run done``."""
+    """``done in 4m 12s · implementer ×2 · … · k0/3-x · <PR URL>`` — the
+    run's one-line cost (#150) and, when it has them, its branch and PR
+    link, then each issue ``/plan`` published (#228). A run the broken log
+    ended (no ``ms``) keeps the bare ``run done``."""
     where = _reason_at(result.reason, result.node)
     if result.ms is None:
         return f"run {result.outcome}{where}"
     cost = cost_parts(result.agent_runs, result.validator_reds, result.model_calls)
-    tail = " · " + " · ".join(cost) if cost else ""
-    return f"{result.outcome} in {format_elapsed(result.ms / 1000)}{where}{tail}"
+    links = [part for part in (result.branch, result.change_url) if part]
+    tail = "".join(" · " + part for part in [*cost, *links])
+    head = f"{result.outcome} in {format_elapsed(result.ms / 1000)}{where}{tail}"
+    return "\n".join([head, *(f"  #{ref} {url}" for ref, url in result.published)])
 
 
 def _reason_at(reason: str | None, node: str | None) -> str:

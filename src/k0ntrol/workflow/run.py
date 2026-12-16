@@ -135,6 +135,9 @@ class Outcome:
     agent_runs: dict[str, int] = field(default_factory=dict)
     validator_reds: int = 0
     model_calls: int = 0
+    branch: str | None = None  # the run's branch, for the done line (#228)
+    change_url: str | None = None  # the draft PR's URL
+    published: tuple[tuple[str, str], ...] = ()  # (ref, url) per issue /plan opened
 
 
 @dataclass(frozen=True)
@@ -1172,7 +1175,19 @@ def _finish(ctx: RunContext, graph, run_id: str, config: RunnableConfig) -> Resu
         agent_runs=cost["agent_runs"],
         validator_reds=cost["validator_reds"],
         model_calls=cost["model_calls"],
+        branch=values.get("branch"),
+        change_url=values.get("change_url") or None,
+        published=_published(values),
     )
+
+
+def _published(values: dict) -> tuple[tuple[str, str], ...]:
+    """``/plan``'s published spec and tickets as ``(ref, url)`` pairs."""
+    if not values.get("ticket_urls"):
+        return ()
+    pairs = [(values["item_ref"], values.get("item_url", ""))]
+    pairs += zip(values["ticket_refs"], values["ticket_urls"])
+    return tuple(pairs)
 
 
 def _pending(run_id: str, payload: dict) -> Pending:

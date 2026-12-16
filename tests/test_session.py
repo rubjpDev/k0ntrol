@@ -730,3 +730,27 @@ def test_a_free_text_gate_takes_the_whole_line_without_listing_answers(tmp_path)
                 start=fake_start, resume=fake_resume)
     assert decisions == ["1 no: use SQLite"]
     assert "answer the round's questions in one line" in shown
+
+
+def test_outcome_text_prints_the_branch_and_pr_url():
+    from k0ntrol.frontends.session import _outcome_text
+    from k0ntrol.workflow import Outcome
+
+    text = _outcome_text(
+        Outcome(run="r", outcome="done", ms=1000, branch="k0/3-x",
+                change_url="https://github.com/o/r/pull/3")
+    )
+    assert text == "done in 1s · k0/3-x · https://github.com/o/r/pull/3"
+
+
+def test_outcome_text_lists_each_published_issue():
+    from k0ntrol.frontends.session import _outcome_text
+    from k0ntrol.workflow import Outcome
+
+    text = _outcome_text(
+        Outcome(run="r", outcome="done", ms=1000,
+                published=(("1", "https://x/issues/1"), ("2", "https://x/issues/2")))
+    )
+    assert text.splitlines() == [
+        "done in 1s", "  #1 https://x/issues/1", "  #2 https://x/issues/2"
+    ]
