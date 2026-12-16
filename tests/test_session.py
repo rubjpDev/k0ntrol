@@ -615,7 +615,7 @@ def _unfinished_session(tmp_path, answer):
 def test_implement_y_at_the_unfinished_prompt_resumes_the_run(tmp_path):
     calls, text = _unfinished_session(tmp_path, "y")
 
-    assert "resume /implement #7 at the review gate? [y/n]" in text
+    assert "resume /implement #7 where it stopped: waiting for your review? [y/n]" in text
     assert "  y  continue from there" in text
     assert "  n  abandon: drop this run's checkpoint; your files stay as they are" in text
     assert "r1" not in text
@@ -833,3 +833,17 @@ def test_mem_single_proposal_keeps_yes_no_picker(tmp_path):
     _offer_mem_with_ui(ui, tmp_path)
     assert ui.asked[0][1] is None
     assert list_pending_mem_proposals(tmp_path) == []
+
+
+def test_every_graph_node_has_a_plain_resume_phrase(tmp_path):
+    from k0ntrol.frontends.session import STEP_PHRASES
+    from k0ntrol.workflow.run import _GRAPH_BUILDERS
+    from k0ntrol.workflow.context import RunContext
+
+    nodes = set()
+    for kind, build in _GRAPH_BUILDERS.items():
+        ctx = RunContext(root=tmp_path, cfg={"agents": {}}, kind=kind)
+        nodes |= set(build(ctx, None).get_graph().nodes) - {"__start__", "__end__"}
+
+    assert nodes - set(STEP_PHRASES) == set()
+    assert all("_" not in phrase for phrase in STEP_PHRASES.values())
