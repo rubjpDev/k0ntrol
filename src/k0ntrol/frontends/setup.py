@@ -8,8 +8,10 @@ again from ``/config``.
 """
 
 import getpass
+import os
 import re
-from collections.abc import Callable
+import tomllib
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import yaml
@@ -22,7 +24,8 @@ from rich.text import Text
 from k0ntrol.config import AGENTS, HELPERS, VCS_TRACKERS, load_config
 from k0ntrol.credentials import save_credential
 from k0ntrol.frontends.prompt import Prompt
-from k0ntrol.frontends.theme import BORDER, BULLET, DIM, OK, WARN
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import BULLET, background_from_env
 from k0ntrol.init_flow import (
     _CLAUDE_TIER_MODELS,
     _TIER_EFFORT,
@@ -53,10 +56,6 @@ _TRACKER_NAMES = {
 _UNSHIPPED = "  coming soon: #<issue> runs need GitHub in 0.1.0; chat and /implement <task> still work here"
 _HOST_PATTERN = re.compile(r"^(?:\w+://)?(?:[^@/]+@)?([^/:]+)")
 _TEST_COMMANDS = (
-    ("uv.lock", "uv run pytest -q"),
-    ("pyproject.toml", "pytest -q"),
-    ("setup.cfg", "pytest -q"),
-    ("pytest.ini", "pytest -q"),
     ("package.json", "npm test"),
     ("go.mod", "go test ./..."),
     ("Cargo.toml", "cargo test"),
@@ -73,7 +72,7 @@ def run_project_setup(root: Path, prompt: Prompt, console: Console) -> Path:
     vcs = _ask_vcs(root, prompt)
     tracker = _ask_tracker(vcs, prompt)
     if vcs != "github" or tracker != "github":
-        console.print(Text(_UNSHIPPED, style=WARN))
+        console.print(Text(_UNSHIPPED, style=theme.WARN))
     answers = {
         "vcs": vcs,
         "tracker": tracker,
@@ -90,7 +89,43 @@ def run_project_setup(root: Path, prompt: Prompt, console: Console) -> Path:
 
 
 def suggest_test_command(root: Path) -> str | None:
+    pytest_command = _pytest_command(root)
+    if pytest_command:
+        return pytest_command
     return next((cmd for name, cmd in _TEST_COMMANDS if (root / name).exists()), None)
+
+
+def _pytest_command(root: Path) -> str | None:
+    """A pytest command only when pyproject.toml or uv.lock names pytest;
+    a static read, the command never runs during setup."""
+    if _names_pytest(root / "uv.lock"):
+        return "uv run pytest -q"
+    return "pytest -q" if _names_pytest(root / "pyproject.toml") else None
+
+
+def _names_pytest(path: Path) -> bool:
+    try:
+        text = path.read_text(encoding="utf-8")
+        if path.name == "uv.lock":
+            return re.search(r'^name = "pytest"$', text, re.MULTILINE) is not None
+        return _declares_pytest(tomllib.loads(text))
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
+def _declares_pytest(data: dict) -> bool:
+    project = data.get("project", {})
+    groups = [
+        project.get("dependencies", []),
+        *project.get("optional-dependencies", {}).values(),
+        *data.get("dependency-groups", {}).values(),
+    ]
+    return any(_requirement_name(item) == "pytest" for group in groups for item in group)
+
+
+def _requirement_name(item: object) -> str:
+    match = re.match(r"[A-Za-z0-9._-]+", item) if isinstance(item, str) else None
+    return match.group(0).lower().replace("_", "-") if match else ""
 
 
 def detect_vcs(root: Path) -> str | None:
@@ -225,6 +260,24 @@ def run_provider_setup(
     return path
 
 
+_BACKGROUNDS = {"dark": "Dark", "light": "Light"}
+
+
+def ask_background(
+    prompt: Prompt, environ: Mapping[str, str] = os.environ
+) -> str:
+    """The terminal's background, ``COLORFGBG``'s guess first (so preselected)."""
+    guess = background_from_env(environ)
+    options = [(guess, f"{_BACKGROUNDS[guess]} (detected)" if "COLORFGBG" in environ else _BACKGROUNDS[guess])]
+    options += [(key, label) for key, label in _BACKGROUNDS.items() if key != guess]
+    return prompt.choose("Terminal background?", options)
+
+
+def save_background(home: Path, name: str) -> Path:
+    """Write ``ui.theme`` to the user config; other settings stay."""
+    return _write_user_config(home, {"ui": {"theme": name}})
+
+
 _NO_LOCAL_MODELS = [
     ("back", "Choose another provider"),
     ("type", "Type model names anyway"),
@@ -260,8 +313,8 @@ def _installed_models(
     except Exception:
         models, problem = [], f"{name} is not reachable at {base_url}."
     if not models:
-        console.print(Text(f"  {problem}", style=WARN))
-        console.print(Text(f"  Start {name} and pull a model that can call tools.", style=DIM))
+        console.print(Text(f"  {problem}", style=theme.WARN))
+        console.print(Text(f"  Start {name} and pull a model that can call tools.", style=theme.DIM))
     return models
 
 
@@ -364,7 +417,7 @@ def _ask_credential(
     name = _BEDROCK_KEY if provider == "bedrock" else names[0]
     value = read_secret(f"{name} (hidden as you type, enter to skip): ").strip()
     if not value:
-        console.print(Text("  No key entered; nothing saved.", style=WARN))
+        console.print(Text("  No key entered; nothing saved.", style=theme.WARN))
         return
     save_credential(home, name, value)
     _print_ok(console, f"Saved {name} to ~/.k0ntrol/credentials")
@@ -414,12 +467,12 @@ def _kept_settings(path: Path) -> dict:
 
 
 def _print_title(console: Console, title: str, hint: str) -> None:
-    body = Group(Text(title, style="bold"), Text(hint, style=DIM))
-    console.print(Panel(body, box=box.ROUNDED, border_style=BORDER, expand=False))
+    body = Group(Text(title, style="bold"), Text(hint, style=theme.DIM))
+    console.print(Panel(body, box=box.ROUNDED, border_style=theme.BORDER, expand=False))
 
 
 def _print_ok(console: Console, message: str) -> None:
-    console.print(Text(f"{BULLET} {message}", style=OK))
+    console.print(Text(f"{BULLET} {message}", style=theme.OK))
 
 
 def _print_summary(console: Console, config: dict) -> None:
@@ -427,10 +480,10 @@ def _print_summary(console: Console, config: dict) -> None:
     for name, entry in _summary_entries(config):
         effort = entry.get("effort")
         model = f"{entry['model']} · {effort}" if effort else entry["model"]
-        table.add_row(Text(name, style=DIM), model)
+        table.add_row(Text(name, style=theme.DIM), model)
     _print_ok(console, "Saved ~/.k0ntrol/config.yaml")
     console.print(table)
-    console.print(Text("  check it with /status · k0 doctor --live", style=DIM))
+    console.print(Text("  check it with /status · k0 doctor --live", style=theme.DIM))
 
 
 def _summary_entries(config: dict) -> list[tuple[str, dict]]:

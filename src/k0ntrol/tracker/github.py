@@ -23,16 +23,20 @@ from k0ntrol.tracker.protocol import (
 
 CommandRunner = local_files.CommandRunner
 
+# A ``git fetch`` that outlives this is a stuck credential helper (#228).
+FETCH_TIMEOUT_S = 60
+
 _ISSUE_FIELDS = "number,title,state,isDraft,url,headRefOid"
 
 
 def subprocess_runner(cwd: Path) -> CommandRunner:
     """The real runner: argv in `cwd`, gh prompts disabled."""
-    env = {**os.environ, "GH_PROMPT_DISABLED": "1"}
+    env = {**os.environ, "GH_PROMPT_DISABLED": "1", "GIT_TERMINAL_PROMPT": "0"}
 
     def run(argv: list[str]) -> subprocess.CompletedProcess:
+        timeout = FETCH_TIMEOUT_S if argv[:2] == ["git", "fetch"] else 120
         return subprocess.run(
-            argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=120
+            argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout
         )
 
     return run
@@ -212,13 +216,21 @@ class GhTracker:
     # -- changes -----------------------------------------------------------
 
     def create_branch(self, branch: str, base: str) -> None:
-        self._run(["git", "fetch", "origin", base])
+        self._fetch(base)
         if self._has_ref(f"refs/heads/{branch}"):
             self._run(["git", "checkout", branch])
         elif self._has_ref(f"refs/remotes/origin/{branch}"):
             self._run(["git", "checkout", "-b", branch, f"origin/{branch}"])
         else:
             self._run(["git", "checkout", "-b", branch, f"origin/{base}"])
+
+    def _fetch(self, base: str) -> None:
+        try:
+            self._run(["git", "fetch", "origin", base])
+        except subprocess.TimeoutExpired:
+            raise TrackerError(
+                "git fetch timed out: check gh auth status"
+            ) from None
 
     def commit(self, message: str) -> bool:
         return local_files.commit(self._runner, message)

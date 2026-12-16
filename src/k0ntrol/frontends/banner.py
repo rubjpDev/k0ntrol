@@ -11,11 +11,8 @@ from rich.text import Text
 
 from k0ntrol.frontends.badges import Badge, badge_block, block_width
 from k0ntrol.frontends.logo import LOGO
+from k0ntrol.frontends import theme
 
-_BORDER_COLOR = "#374151"
-_LABEL_COLOR = "#9CA3AF"
-_GRADIENT_START = (94, 234, 212)
-_GRADIENT_END = (167, 139, 250)
 # Panel border and padding (4), the logo (25) and the gap before the labels (2).
 _LEFT_FIXED = 4 + 25 + 2
 _BADGE_GAP = 3  # between the labels and the badges
@@ -48,7 +45,7 @@ def render_banner(
     panel = Panel(
         _with_badges(left, badges),
         box=ROUNDED,
-        border_style=_BORDER_COLOR,
+        border_style=theme.BORDER,
         padding=(0, 1),
         expand=width is not None,
     )
@@ -105,7 +102,7 @@ def _build_body(version: str, provider: str | None, cwd: str) -> Text:
         label = labels.get(index)
         if label is not None:
             body.append("  ")
-            body.append(label, style=_LABEL_COLOR)
+            body.append(label, style=theme.DIM)
     return body
 
 
@@ -123,6 +120,6 @@ def _logo_color(column: int) -> str:
     ratio = column / 24
     channels = [
         round(start + (end - start) * ratio)
-        for start, end in zip(_GRADIENT_START, _GRADIENT_END)
+        for start, end in zip(theme.GRADIENT_START, theme.GRADIENT_END)
     ]
     return f"rgb({channels[0]},{channels[1]},{channels[2]})"

@@ -33,6 +33,7 @@ class RunState(TypedDict, total=False):
     # The work item a ``#<n>`` run carries, its branch and gates.
     item_ref: str | None  # the issue number (None until a gate publishes)
     item_title: str
+    item_url: str  # the published spec's URL (/plan, #228)
     branch: str  # k0/<n>-<slug>
     spec_attempts: int  # spec-drafting runs so far (/plan's draft)
     spec_approved: bool  # the human ok'd the draft at the spec gate
@@ -113,6 +114,7 @@ class RunState(TypedDict, total=False):
     ticket_size: str  # small | medium | large — a ticket's criteria cap
     tickets: list[dict] | None  # the breakdown at the ticket gate
     ticket_refs: list[str]  # the published child refs, ticket order (#123)
+    ticket_urls: list[str]  # their URLs, same order (#228)
     tickets_approved: bool  # the ticket gate's ok
     tickets_attempts: int  # breakdown runs so far
     ticket_rejections: list[str]  # the feedback of each redo so far

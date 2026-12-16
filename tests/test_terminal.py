@@ -174,7 +174,7 @@ def test_config_command_reruns_the_project_setup_and_reloads(tmp_path, monkeypat
     import subprocess
 
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
-    (tmp_path / "uv.lock").write_text("")
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     ui, console = terminal(["/config", "2", "1", "1", "1", "1", "/quit"])
     config = {"agents": {}}
@@ -204,7 +204,7 @@ def test_session_stats_sum_tokens_and_estimate_cost():
     stats.add({"kind": "tool", "tool": "read_file"})
     now[0] = 125
 
-    assert stats.summary() == ["2m 5s", "↑ 1M ↓ 100k", "≈ $0.27"]
+    assert stats.summary() == ["2m 5s elapsed", "↑ 1M ↓ 100k", "≈ $0.27"]
     stats.add({"kind": "model", "provider": "anthropic", "model": "claude-opus-5-5",
                "tokens_in": 10, "tokens_out": 10})
     assert stats.summary()[-1] == "≈ $0.27+"  # one call had no known price
@@ -293,15 +293,18 @@ def test_status_keeps_a_long_path_on_one_line_cut_from_the_left():
     assert rows[0].startswith("  cwd  …") and rows[0].endswith("/repo")
 
 
-def test_status_rows_show_the_effort_of_each_model():
+def test_status_rows_show_the_route_and_the_effort_sent():
     from pathlib import Path
 
+    from fakes import recording_init
     from k0ntrol.frontends.session import _status_rows
 
-    rows = dict(_status_rows({"agents": {"planner": {"provider": "anthropic", "model": "m", "effort": "high"},
-                                         "chatty": {"provider": "anthropic", "model": "h"}}}, Path("/r")))
-    assert rows["planner"] == "anthropic/m · high"
-    assert rows["chatty"] == "anthropic/h"
+    init = recording_init([], profiles={"any": {"reasoning_effort_levels": ["high"]}})
+    config = {"agents": {"planner": {"provider": "anthropic", "model": "m", "effort": "high"},
+                         "chatty": {"provider": "ollama", "model": "h"}}}
+    rows = dict(_status_rows(config, Path("/r"), init))
+    assert rows["planner"] == "anthropic/m · provider default · effort high"
+    assert rows["chatty"] == "ollama/h · http://localhost:11434 · effort none"
 
 
 def test_welcome_draws_the_project_service_badges_at_the_terminal_width():
@@ -391,7 +394,7 @@ def test_each_gate_shows_its_own_options(gate, answers, labels):
 
 @pytest.mark.parametrize(
     ("gate", "label"),
-    [("round", "your answers, e.g. 1 yes, 2 no: use Postgres"),
+    [("round", "ok accepts every recommendation, or answer as 1 <answer>, 2 <answer>"),
      ("decision", "#7: which queue? — type the decision")],
 )
 def test_a_free_text_gate_asks_for_a_line_instead_of_a_picker(gate, label):
@@ -440,3 +443,59 @@ def test_no_color_turns_every_colour_off_on_a_real_terminal(monkeypatch):
     console.print(Text("x", style="red"))
     assert console.color_system is None
     assert "\x1b[" not in out.getvalue()
+
+
+def test_the_resume_prompt_names_the_work_and_the_step_not_the_run_id(tmp_path):
+    from k0ntrol.workflow import Unfinished
+
+    ui, console = terminal(["/implement #7", "y", "/quit"])
+    asked = []
+    ask = ui.confirm
+    ui.confirm = lambda question, options=None: asked.append((question, options)) or ask(question, options)
+    unfinished = Unfinished(run="r1", node="review_gate")
+
+    run_session(
+        lambda: "unused", print, root=tmp_path, config={"agents": {}},
+        start=lambda *a, **k: unfinished, resume=lambda *a, **k: None, ui=ui,
+    )
+
+    ((question, options),) = asked
+    assert question == "resume /implement #7 where it stopped: waiting for your review?"
+    assert options == [
+        ("y", "continue from there"),
+        ("n", "abandon: drop this run's checkpoint; your files stay as they are"),
+    ]
+    assert "r1" not in console.export_text()
+
+
+def test_first_run_asks_the_background_before_the_models(tmp_path, monkeypatch):
+    import yaml
+
+    monkeypatch.delenv("COLORFGBG", raising=False)
+    home = tmp_path / "home"
+    (tmp_path / "repo").mkdir()
+    ui, console = terminal(["2", "ollama", "custom", *["1"] * 6])
+    monkeypatch.setattr("k0ntrol.frontends.setup._default_lister", lambda *_: ["m"])
+
+    ui.first_run(tmp_path / "repo", home)
+
+    assert "Terminal background" in console.export_text()
+    saved = yaml.safe_load((home / ".k0ntrol" / "config.yaml").read_text())
+    assert saved["ui"] == {"theme": "light"}  # option 2 is light when dark is preselected
+    assert saved["agents"]
+
+
+def test_first_run_applies_the_chosen_background_at_once(tmp_path, monkeypatch):
+    from k0ntrol.frontends import theme
+
+    monkeypatch.delenv("COLORFGBG", raising=False)
+    (tmp_path / "repo").mkdir()
+    ui, _ = terminal(["2", "ollama", "custom", *["1"] * 6])
+    monkeypatch.setattr("k0ntrol.frontends.setup._default_lister", lambda *_: ["m"])
+    before = theme.ACTIVE
+    try:
+        theme.apply("dark")
+        ui.first_run(tmp_path / "repo", tmp_path / "home")
+        assert theme.ACTIVE == "light"
+    finally:
+        theme.apply(before)

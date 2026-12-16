@@ -14,6 +14,7 @@ k0 sets no ``temperature`` and no forced ``tool_choice`` anywhere, and passes
 
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -274,7 +275,52 @@ def free_checks(
         checks.extend(_remote_checks(runner, root))
     checks.extend(_local_server_checks(entries, cfg, http))
     checks.extend(_model_checks(_with_credentials(entries, credentials), cfg, init, env))
+    checks.extend(
+        _detail_checks(entries, lambda entry: agent_detail(cfg, entry, init, env))
+    )
     return checks
+
+
+def route_text(cfg: dict, entry: dict) -> str:
+    """Where the entry's calls go: the base URL, else the provider default."""
+    provider = entry.get("provider") or ""
+    spec = REGISTRY.get(provider)
+    default = OLLAMA_BASE_URL if provider == "ollama" else None
+    default = default or (spec.defaults.get("base_url") if spec else None)
+    return _base_url(cfg, provider, default or "provider default")
+
+
+def effort_text(entry: dict, build: Callable[[], Any]) -> str:
+    """The effort a call actually sends: the level when the model lists it,
+    otherwise ``none`` (with the dropped level named). ``build`` makes the
+    model."""
+    effort = entry.get("effort")
+    if not effort:
+        return "effort none"
+    try:
+        model = build()
+    except Exception:  # doctor and /status must never crash on a provider's build error
+        return f"effort {effort} (unverified)"
+    if dropped_effort(entry, getattr(model, "profile", None)):
+        return f"effort none ({effort} dropped)"
+    return f"effort {effort}"
+
+
+def agent_detail(cfg: dict, entry: dict, init: Callable, environ: Mapping[str, str]) -> str:
+    """``provider/model · route · effort``: one line for /status and doctor."""
+    return " · ".join([
+        f"{entry.get('provider')}/{entry.get('model')}",
+        route_text(cfg, entry),
+        effort_text(
+            entry, lambda: build_chat_model(cfg, entry, init=init, environ=environ)
+        ),
+    ])
+
+
+def _detail_checks(
+    entries: dict[str, dict], detail: Callable[[dict], str]
+) -> list[Check]:
+    return [Check(label, "ok", detail(entry)) for label, entry in entries.items()]
 
 
 def _with_credentials(entries: dict[str, dict], credentials: list[Check]) -> dict[str, dict]:
@@ -449,8 +495,13 @@ def _gh_checks(run: Callable, root: Path | None) -> list[Check]:
         return [Check("gh", "error", "gh is not on PATH; install the GitHub CLI")]
     if code != 0:
         tail = output.strip().splitlines()[-1] if output.strip() else f"exit {code}"
-        return [Check("gh", "error", f"gh auth status failed: {tail}")]
-    return [Check("gh", "ok", "authenticated")]
+        return [Check("gh", "error", f"gh is not logged in (run: gh auth login): {tail}")]
+    return [Check("gh", "ok", _gh_login(output))]
+
+
+def _gh_login(output: str) -> str:
+    match = re.search(r"account (\S+)", output)
+    return f"logged in as {match.group(1)}" if match else "authenticated"
 
 
 def _remote_checks(run: Callable, root: Path | None) -> list[Check]:

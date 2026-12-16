@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs ./scripts/check once and, when PUBLISH_ARTIFACTS=1, publishes `check`
+# and `screens` as pull request artifacts with zero model tokens.
+# Needs REPO, PR_NUMBER, HEAD_SHA and GH_TOKEN when publishing.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+./scripts/check > "$out/check.txt" 2>&1
+status=$?
+cat "$out/check.txt"
+
+if [ "${PUBLISH_ARTIFACTS:-0}" != "1" ]; then
+  exit "$status"
+fi
+
+publish() {
+  local name=$1 type=$2 file=$3
+  if ! gh api --method PUT "repos/${REPO}/pulls/${PR_NUMBER}/artifacts/${name}" \
+      -f "type=${type}" -f "commit_oid=${HEAD_SHA}" -F "body=@${file}" >/dev/null; then
+    echo "::warning::Failed to publish PR artifact '${name}' (preview off or API error); ignoring."
+  fi
+}
+
+{
+  echo "# Check: $([ "$status" -eq 0 ] && echo pass || echo FAIL)"
+  echo
+  echo '```'
+  uv run python -c 'import re, sys; sys.stdout.write(re.sub(r"\x1b\[[0-9;]*m", "", sys.stdin.read()))' < "$out/check.txt"
+  echo '```'
+} > "$out/check.md"
+publish check generic "$out/check.md"
+
+if uv run python scripts/render_screens.py "$out/screens.html"; then
+  publish screens embedded_html "$out/screens.html"
+else
+  echo "::warning::scripts/render_screens.py failed; skipping 'screens' artifact."
+fi
+
+exit "$status"

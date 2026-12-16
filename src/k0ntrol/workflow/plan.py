@@ -267,6 +267,7 @@ def make_spec_gate(ctx: RunContext) -> Callable[[dict], dict]:
                 "question": "approve this spec?",
                 "answers": ["ok", "redo"],
                 "detail": render_spec(state.get("spec")),
+                "effect": "Approve: moves on to the tickets; nothing is published to GitHub yet",
             }
         )
         word, _, feedback = str(decision).strip().partition(" ")
@@ -448,6 +449,10 @@ def make_ticket_gate(ctx: RunContext) -> Callable[[dict], dict]:
                     state.get("tickets") or [],
                     state.get("ticket_size", "small"),
                 ),
+                "effect": (
+                    "Approve: publishes the spec and "
+                    f"{len(state.get('tickets') or [])} tickets to GitHub"
+                ),
             }
         )
         word, _, feedback = str(decision).strip().partition(" ")
@@ -499,7 +504,7 @@ def make_publish_spec(ctx: RunContext) -> Callable[[dict], dict]:
             run=ctx.run_id,
             node="publish_spec",
         )
-        return {"item_ref": item.ref, "item_title": item.title}
+        return {"item_ref": item.ref, "item_title": item.title, "item_url": item.url}
 
     return node
 
@@ -514,18 +519,19 @@ def make_publish_tickets(ctx: RunContext) -> Callable[[dict], dict]:
             return {"outcome": "done"}
         ctx.tracker.ensure_label(READY_LABEL)
         refs: list[str] = []
+        urls: list[str] = []
         for index, ticket in enumerate(state["tickets"]):
-            refs.append(
-                _publish_ticket(ctx, state["item_ref"], ticket, index, refs)
-            )
-        return {"ticket_refs": refs, "outcome": "done"}
+            child = _publish_ticket(ctx, state["item_ref"], ticket, index, refs)
+            refs.append(child.ref)
+            urls.append(child.url)
+        return {"ticket_refs": refs, "ticket_urls": urls, "outcome": "done"}
 
     return node
 
 
 def _publish_ticket(
     ctx: RunContext, item_ref: str, ticket: dict, index: int, refs: list[str]
-) -> str:
+):
     """One ticket as a marked child of the spec item — blockers first —
     then its native blocker links and the ready-for-agent label."""
     child = ctx.tracker.create_child_work_item(
@@ -538,7 +544,7 @@ def _publish_ticket(
     for blocker in ticket.get("blocked_by", []):
         ctx.tracker.link_blocked_by(child.ref, refs[blocker])
     ctx.tracker.add_label(child.ref, READY_LABEL)
-    return child.ref
+    return child
 
 
 def ticket_body(ticket: dict, item_ref: str, refs: list[str]) -> str:

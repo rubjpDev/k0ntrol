@@ -792,3 +792,37 @@ def test_reflect_traces_to_langfuse_and_otel_by_default():
     from k0ntrol.otel import build_run_trace
 
     assert inspect.signature(Reflector).parameters["tracing"].default is build_run_trace
+
+
+def _two_proposals(tmp_path):
+    add_mem_proposal(tmp_path, "Prefer sqlite")
+    add_mem_proposal(tmp_path, "Use ruff")
+
+
+def test_offer_mem_proposals_group_approve_all(tmp_path):
+    _two_proposals(tmp_path)
+    shown = []
+    offer_mem_proposals(tmp_path, iter(["all"]).__next__, shown.append)
+    mem = (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").read_text(encoding="utf-8")
+    assert "- Prefer sqlite\n- Use ruff\n" in mem
+    assert "Prefer sqlite" in shown[0] and "Use ruff" in shown[0]
+    assert list_pending_mem_proposals(tmp_path) == []
+
+
+def test_offer_mem_proposals_group_reject_all(tmp_path):
+    _two_proposals(tmp_path)
+    offer_mem_proposals(tmp_path, iter(["none"]).__next__, lambda text: None)
+    assert not (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").exists()
+    assert list_pending_mem_proposals(tmp_path) == []
+
+
+def test_offer_mem_proposals_group_pick_some_asks_each(tmp_path):
+    _two_proposals(tmp_path)
+    shown = []
+    answers = iter(["maybe", "some", "y", "n"])
+    offer_mem_proposals(tmp_path, answers.__next__, shown.append)
+    mem = (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").read_text(encoding="utf-8")
+    assert "- Prefer sqlite" in mem and "Use ruff" not in mem
+    assert "all, none or some" in shown
+    assert "Mem.md += Prefer sqlite? y/n" in shown
+    assert list_pending_mem_proposals(tmp_path) == []

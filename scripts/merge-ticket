@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Merges one ticket branch into an integration worktree and runs ./scripts/check
+# before committing and pushing.
+#
+# Exit codes:
+#   0  merged, checked, committed and pushed
+#   2  merge conflict (aborted cleanly; hand off to the merger subagent)
+#   3  integration worktree is dirty (refused before touching git state)
+#   *  ./scripts/check exit status (uncommitted merge aborted cleanly)
+set -uo pipefail
+
+if [ "$#" -ne 3 ]; then
+  echo "usage: merge-ticket <integration-worktree> <ticket-branch> \"<commit-message>\"" >&2
+  exit 64
+fi
+
+wt=$1
+branch=$2
+msg=$3
+
+cd "$wt" || exit 1
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "DIRTY WORKTREE: $wt has uncommitted changes; refusing to merge $branch." >&2
+  exit 3
+fi
+
+if ! git merge --no-commit --no-ff "$branch"; then
+  git merge --abort
+  echo "CONFLICT merging $branch into $(git branch --show-current); hand off to merger subagent." >&2
+  exit 2
+fi
+
+log=$(mktemp "${TMPDIR:-/tmp}/merge-check.XXXXXX")
+trap 'rm -f "$log"' EXIT
+
+(uv sync -q && ./scripts/check) > "$log" 2>&1
+status=$?
+if [ "$status" -ne 0 ]; then
+  cat "$log" >&2
+  git merge --abort
+  echo "CHECK FAILED (exit $status) after merging $branch; uncommitted merge aborted." >&2
+  exit "$status"
+fi
+
+git commit -m "$msg" && git push

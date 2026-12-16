@@ -615,7 +615,10 @@ def _unfinished_session(tmp_path, answer):
 def test_implement_y_at_the_unfinished_prompt_resumes_the_run(tmp_path):
     calls, text = _unfinished_session(tmp_path, "y")
 
-    assert "resume run r1 at review_gate? [y/n]" in text
+    assert "resume /implement #7 where it stopped: waiting for your review? [y/n]" in text
+    assert "  y  continue from there" in text
+    assert "  n  abandon: drop this run's checkpoint; your files stay as they are" in text
+    assert "r1" not in text
     assert calls == [("start", "implement", "#7"), ("resume", "r1", None)]
 
 
@@ -730,3 +733,117 @@ def test_a_free_text_gate_takes_the_whole_line_without_listing_answers(tmp_path)
                 start=fake_start, resume=fake_resume)
     assert decisions == ["1 no: use SQLite"]
     assert "answer the round's questions in one line" in shown
+
+
+def test_outcome_text_prints_the_branch_and_pr_url():
+    from k0ntrol.frontends.session import _outcome_text
+    from k0ntrol.workflow import Outcome
+
+    text = _outcome_text(
+        Outcome(run="r", outcome="done", ms=1000, branch="k0/3-x",
+                change_url="https://github.com/o/r/pull/3")
+    )
+    assert text == "done in 1s · k0/3-x · https://github.com/o/r/pull/3"
+
+
+def test_outcome_text_lists_each_published_issue():
+    from k0ntrol.frontends.session import _outcome_text
+    from k0ntrol.workflow import Outcome
+
+    text = _outcome_text(
+        Outcome(run="r", outcome="done", ms=1000,
+                published=(("1", "https://x/issues/1"), ("2", "https://x/issues/2")))
+    )
+    assert text.splitlines() == [
+        "done in 1s", "  #1 https://x/issues/1", "  #2 https://x/issues/2"
+    ]
+
+def test_plain_gate_shows_the_pause_hint_and_the_github_effect(tmp_path):
+    from k0ntrol.workflow import Outcome, Pending
+
+    pending = Pending(run="r1", gate="outcome", question="apply?", answers=("ok",),
+                      effect="Apply: labels and comments on #42")
+    lines = iter(["/triage #42", "ok", "/quit"])
+    shown = []
+    run_session(
+        lambda: next(lines), shown.append, root=tmp_path, config=config(),
+        start=lambda *a, **k: pending,
+        resume=lambda run_id, decision, **kw: Outcome(run=run_id, outcome="done"),
+    )
+    text = "\n".join(shown)
+    assert "Ctrl-C pauses · resume later, or abandon at the resume prompt" in text
+    assert text.index("Apply: labels and comments on #42") < text.index("apply?")
+
+
+class _PickerUI:
+    def __init__(self, answers):
+        self.answers = iter(answers)
+        self.asked = []
+
+    def confirm(self, question, options=None):
+        self.asked.append((question, options))
+        return next(self.answers)
+
+
+def _seed_three(tmp_path):
+    for body in ("alpha", "beta", "gamma"):
+        add_mem_proposal(tmp_path, body)
+
+
+def test_mem_group_picker_approves_all_with_one_prompt(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    _seed_three(tmp_path)
+    ui = _PickerUI(["all"])
+    _offer_mem_with_ui(ui, tmp_path)
+    assert len(ui.asked) == 1
+    for body in ("alpha", "beta", "gamma"):
+        assert body in ui.asked[0][0]
+    assert list_pending_mem_proposals(tmp_path) == []
+    mem = (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").read_text(encoding="utf-8")
+    assert all(f"- {b}\n" in mem for b in ("alpha", "beta", "gamma"))
+
+
+def test_mem_group_picker_rejects_all(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    _seed_three(tmp_path)
+    ui = _PickerUI(["none"])
+    _offer_mem_with_ui(ui, tmp_path)
+    assert list_pending_mem_proposals(tmp_path) == []
+    assert not (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").exists()
+
+
+def test_mem_group_picker_pick_some_asks_each(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    _seed_three(tmp_path)
+    ui = _PickerUI(["some", "y", "n", "y"])
+    _offer_mem_with_ui(ui, tmp_path)
+    mem = (tmp_path / ".k0-mem" / "General_mem" / "Mem.md").read_text(encoding="utf-8")
+    assert "- alpha\n" in mem and "- gamma\n" in mem and "beta" not in mem
+    assert list_pending_mem_proposals(tmp_path) == []
+
+
+def test_mem_single_proposal_keeps_yes_no_picker(tmp_path):
+    from k0ntrol.frontends.session import _offer_mem_with_ui
+
+    add_mem_proposal(tmp_path, "solo")
+    ui = _PickerUI(["y"])
+    _offer_mem_with_ui(ui, tmp_path)
+    assert ui.asked[0][1] is None
+    assert list_pending_mem_proposals(tmp_path) == []
+
+
+def test_every_graph_node_has_a_plain_resume_phrase(tmp_path):
+    from k0ntrol.frontends.session import STEP_PHRASES
+    from k0ntrol.workflow.run import _BUILDERS
+    from k0ntrol.workflow.context import RunContext
+
+    nodes = set()
+    for kind, build in _BUILDERS.items():
+        ctx = RunContext(root=tmp_path, cfg={"agents": {}}, kind=kind)
+        nodes |= set(build(ctx, None).get_graph().nodes) - {"__start__", "__end__"}
+
+    assert nodes - set(STEP_PHRASES) == set()
+    assert all("_" not in phrase for phrase in STEP_PHRASES.values())

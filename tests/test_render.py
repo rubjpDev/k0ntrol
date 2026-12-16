@@ -99,16 +99,51 @@ def test_tool_label() -> None:
 # --- run lifecycle ---------------------------------------------------------
 
 
-def test_run_start_line(renderer: LiveRenderer, console: Console) -> None:
+def test_run_start_line_names_the_work_not_the_branch(
+    renderer: LiveRenderer, console: Console
+) -> None:
     renderer(
         {
             "kind": "run_start",
-            "run_kind": "full",
-            "work_item": "rubjpDev/k0-scratch#4",
-            "branch": "k0/4-slug",
+            "run_kind": "implement",
+            "work_item": "rubjpDev/k0-scratch#42",
+            "title": "Present Reflect proposals together",
+            "branch": "k0/42-reflect-batch",
+            "worktree": "/tmp/wt/42",
         }
     )
-    assert lines_of(console) == ["⏺ /full rubjpDev/k0-scratch#4 · k0/4-slug"]
+    assert lines_of(console) == [
+        "⏺ /implement #42 · Present Reflect proposals together",
+        "  ⎿  branch k0/42-reflect-batch · worktree /tmp/wt/42",
+    ]
+
+
+def test_run_start_free_form_task_is_quoted_and_cut(console: Console) -> None:
+    LiveRenderer(console, spinner=False)(
+        {"kind": "run_start", "run_kind": "implement", "task": "x" * 500,
+         "branch": "main"}
+    )
+    header, location = lines_of(console)
+    assert header.startswith('⏺ /implement "xxx') and header.endswith('…"')
+    assert len(header) <= console.width
+    assert location == "  ⎿  branch main"
+
+
+def test_run_start_resumed_keeps_work_and_location(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer(
+        {"kind": "run_start", "run_kind": "implement", "resumed": True,
+         "work_item": "o/r#7", "title": "T", "branch": "b"}
+    )
+    assert lines_of(console) == ["⏺ /implement #7 · T (resumed)", "  ⎿  branch b"]
+
+
+def test_run_start_research_keeps_the_question(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer({"kind": "run_start", "run_kind": "research", "question": "why?"})
+    assert lines_of(console) == ["⏺ /research why?"]
 
 
 def test_run_start_resumed_and_minimal(
@@ -446,7 +481,7 @@ def test_gate_panel_is_rounded_with_title_and_no_question() -> None:
     rows = text.splitlines()
     assert rows[0].startswith("╭─ Spec gate ")
     assert rows[0].endswith("╮")
-    assert rows[-1].startswith("╰") and rows[-1].endswith("╯")
+    assert rows[-2].startswith("╰") and rows[-2].endswith("╯")
     assert "hello" in text
     assert "Approve this spec?" not in text
 
@@ -587,3 +622,64 @@ def test_a_ctrl_c_model_call_is_a_pause_not_a_failure(
     """Ctrl-C mid-call is the user pausing the run (#204)."""
     renderer(model("coder", ok=False, paused=True))
     assert not any("model call failed" in line for line in lines_of(console))
+
+
+# --- expected .k0-mem denials (#228) -----------------------------------------
+
+
+def test_k0_mem_denials_collapse_to_one_dim_line_per_run(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    for path in (".k0-mem/Mem.md", "./.k0-mem/Rules.md"):
+        renderer(tool("read_file", path=path, ok=False, denied="path_guard"))
+    assert not any("✗" in line for line in lines_of(console))
+    renderer({"kind": "run_end", "outcome": "done", "ms": 1})
+    lines = lines_of(console)
+    assert lines[-2] == "  ⎿  .k0-mem is off limits to agents · 2 denied"
+    assert lines[-1].startswith("Run done") or "done" in lines[-1]
+
+
+def test_other_path_guard_denials_stay_red(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer(tool("read_file", path="../x", ok=False, denied="path_guard"))
+    assert lines_of(console)[-1] == "  ⎿  ✗ Read(../x) denied (path_guard)"
+    renderer({"kind": "run_end", "outcome": "done", "ms": 1})
+    assert not any(".k0-mem" in line for line in lines_of(console))
+
+
+def test_a_working_note_is_the_spinner_text_until_cleared() -> None:
+    renderer = LiveRenderer(make_console(), spinner=False, clock=FakeClock())
+    renderer({"kind": "working", "note": "fetching origin…"})
+    assert renderer._spinner_text().plain[2:] == "fetching origin…"
+    renderer({"kind": "working", "note": ""})
+    assert renderer._spinner_text().plain == ""
+
+def test_the_triage_outcome_panel_shows_no_raw_markdown() -> None:
+    detail = "**Category:** bug\n\n**State:** ready-for-agent\n\n## Agent Brief\n\nFix it"
+    text = gate_output("outcome", detail)
+    assert "**" not in text
+    assert "Category: bug" in text and "State: ready-for-agent" in text
+
+
+def test_a_gate_says_how_to_pause_and_what_ok_does_on_github() -> None:
+    console = make_console()
+    render_gate(console, gate="ticket", question="ok?", detail="x", effect="Approve: publishes the spec and 4 tickets to GitHub")
+    text = console.export_text()
+    assert "Ctrl-C pauses · resume later, or abandon at the resume prompt" in text
+    assert "Approve: publishes the spec and 4 tickets to GitHub" in text
+
+
+def test_a_gate_without_a_github_effect_still_shows_the_pause_hint() -> None:
+    assert "Ctrl-C pauses" in gate_output("review", "x")
+
+
+def test_k0_mem_denials_do_not_print_at_a_waiting_gate(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer(tool("read_file", path=".k0-mem/Mem.md", ok=False, denied="path_guard"))
+    renderer({"kind": "gate", "gate": "plan_approval", "result": "waiting"})
+    renderer(tool("read_file", path=".k0-mem/Mem.md", ok=False, denied="path_guard"))
+    renderer({"kind": "run_end", "outcome": "done", "ms": 1})
+    denials = [line for line in lines_of(console) if "off limits" in line]
+    assert denials == ["  ⎿  .k0-mem is off limits to agents · 2 denied"]

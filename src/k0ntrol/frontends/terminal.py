@@ -28,9 +28,15 @@ from k0ntrol.frontends.editor import LineEditor, raw_key_reader
 from k0ntrol.frontends.badges import service_badges
 from k0ntrol.frontends.banner import banner_layout, color_enabled
 from k0ntrol.frontends.render import LiveRenderer, format_elapsed, format_tokens, render_gate
-from k0ntrol.frontends.setup import run_project_setup, run_provider_setup
+from k0ntrol.frontends.setup import (
+    ask_background,
+    run_project_setup,
+    run_provider_setup,
+    save_background,
+)
 from k0ntrol.pricing import estimate_cost
-from k0ntrol.frontends.theme import ACCENT, BULLET, DIM, ERROR, WARN
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import BULLET
 
 COMMANDS = {
     "/ask": "ask a question about this repo",
@@ -73,7 +79,7 @@ GATE_OPTIONS: dict[str, list[_Options]] = {
     ],
 }
 FREE_TEXT_LABELS = {
-    "round": "your answers, e.g. 1 yes, 2 no: use Postgres",
+    "round": "ok accepts every recommendation, or answer as 1 <answer>, 2 <answer>",
 }
 
 # Answers that carry the human's words to the agent that runs next.
@@ -115,8 +121,8 @@ class SessionStats:
         self.cost += cost
 
     def summary(self) -> list[str]:
-        """``12m``, ``↑ 45.2k ↓ 3.1k``, ``≈ $0.04``: the parts there is data for."""
-        parts = [format_elapsed(self._clock() - self._start)]
+        """``12m elapsed``, ``↑ 45.2k ↓ 3.1k``, ``≈ $0.04``: the parts there is data for."""
+        parts = [f"{format_elapsed(self._clock() - self._start)} elapsed"]
         if self.tokens_in or self.tokens_out:
             parts.append(f"↑ {format_tokens(self.tokens_in)} ↓ {format_tokens(self.tokens_out)}")
         if self.cost or self.cost_complete and self.tokens_in:
@@ -223,7 +229,7 @@ class Terminal:
     def stream(self, delta: str) -> None:
         if not self._answering:
             self._settle()
-            self._console.print(Text(f"{BULLET} ", style=ACCENT), end="")
+            self._console.print(Text(f"{BULLET} ", style=theme.ACCENT), end="")
             self._answering = True
             delta = delta.lstrip()
         # soft_wrap: rich cannot know the cursor column between chunks, so
@@ -240,6 +246,7 @@ class Terminal:
             question=pending.question,
             detail=pending.detail,
             diff=pending.diff,
+            effect=pending.effect,
         )
         if not pending.answers:
             answer = self._prompt.ask_text(FREE_TEXT_LABELS.get(pending.gate, pending.question))
@@ -249,9 +256,9 @@ class Terminal:
         self._answered_gate = True
         return self._with_feedback(key)
 
-    def confirm(self, question: str) -> str:
+    def confirm(self, question: str, options: list[tuple[str, str]] | None = None) -> str:
         self._settle()
-        return self._prompt.choose(question, [("y", "Yes"), ("n", "No")])
+        return self._prompt.choose(question, options or [("y", "Yes"), ("n", "No")])
 
     def answer_line(self, label: str) -> str:
         self._settle()
@@ -267,7 +274,7 @@ class Terminal:
         room = self._console.width - width - 4
         for name, value in rows:
             line = Text("  ")
-            line.append(name.ljust(width), style=DIM)
+            line.append(name.ljust(width), style=theme.DIM)
             line.append(f"  {fit_left(value, room)}")
             self._console.print(line)
 
@@ -276,6 +283,9 @@ class Terminal:
         if needs_project_setup(root):
             run_project_setup(root, self._prompt, self._console)
         if needs_provider_setup(home):
+            background = ask_background(self._prompt)
+            save_background(home, background)
+            theme.apply(background)  # the rest of this session already uses it
             self._setup_provider(root, home)
 
     def configure(self, root: Path, home: Path) -> None:
@@ -371,9 +381,9 @@ def line_style(text: str) -> str:
     """Failures read red, pauses amber; every other session line is plain."""
     head = text.split(":", 1)[0]
     if "failed" in head or text.startswith("refusing"):
-        return ERROR
+        return theme.ERROR
     if text.startswith(("run paused", "answer interrupted")):
-        return WARN
+        return theme.WARN
     return ""
 
 

@@ -43,6 +43,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -168,6 +169,52 @@ def _mask(text: str, secrets: Iterable[str]) -> str:
     return text[:ERR_MAX_CHARS]
 
 
+def clip(text: str, limit: int) -> str:
+    """``text`` cut to ``limit`` characters, ending in ``…`` when cut."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+@dataclass(frozen=True)
+class RunHeader:
+    """What a ``run_start`` event says about the work and where it runs.
+
+    ``work_item`` is the tracker reference (``#42``), ``title`` its title;
+    a free-form run has a ``task`` instead, a ``/research`` question a
+    ``question``. ``branch`` and ``worktree`` (a linked worktree's path)
+    say where it works.
+    """
+
+    work_item: str | None = None
+    title: str | None = None
+    task: str | None = None
+    question: str | None = None
+    branch: str | None = None
+    worktree: str | None = None
+
+    def fields(self) -> dict[str, Any]:
+        """The ``run_start`` keyword fields; ``emit`` drops the ``None`` ones."""
+        return asdict(self)
+
+    @classmethod
+    def from_event(cls, event: Mapping[str, Any]) -> "RunHeader":
+        return cls(**{key: event.get(key) for key in cls.__dataclass_fields__})
+
+    @property
+    def ref(self) -> str:
+        """``42`` for ``owner/repo#42``; empty when there is no work item."""
+        return str(self.work_item).rsplit("#", 1)[-1] if self.work_item else ""
+
+    def name(self) -> str:
+        """The work in words: ``#42 · Title``, a question, or a quoted task."""
+        ref = f"#{self.ref}" if self.ref else ""
+        text = self.question or self.title or (None if self.ref else self._task_text())
+        return " · ".join(part for part in (ref, text) if part)
+
+    def _task_text(self) -> str | None:
+        line = str(self.task or "").strip().splitlines()
+        return f'"{line[0].strip()}"' if line else None
+
+
 class EventWriter:
     """Appends one JSON line per event to `path`.
 
@@ -250,9 +297,14 @@ class EventWriter:
         resumed: bool | None = None,
         session: str | None = None,
         question: str | None = None,
+        title: str | None = None,
+        task: str | None = None,
+        worktree: str | None = None,
     ) -> dict:
-        """Emit `run_start`. `work_item`, `resumed` and `session` (the REPL
-        sitting's id) only when they apply."""
+        """Emit `run_start`. `work_item` (with its `title`), `task` (a
+        free-form run's text), `worktree` (a linked worktree's path),
+        `resumed` and `session` (the REPL sitting's id) only when they
+        apply."""
         return self.emit(
             "run_start",
             run_kind=run_kind,
@@ -262,6 +314,9 @@ class EventWriter:
             resumed=resumed,
             session=session,
             question=question,
+            title=title,
+            task=task,
+            worktree=worktree,
         )
 
     def gate(

@@ -843,3 +843,40 @@ def test_new_work_item_ops_refuse_other_ref_forms(ref):
         tracker.link_blocked_by("42", ref)
 
     assert runner.calls == []
+
+
+# --- git fetch: no hidden prompt, 60 s timeout (#228) -------------------------
+
+
+def test_a_fetch_that_times_out_refuses_with_the_auth_hint():
+    import subprocess
+
+    class Hung(FakeRunner):
+        def __call__(self, argv):
+            if argv[:2] == ["git", "fetch"]:
+                raise subprocess.TimeoutExpired(argv, 60)
+            return super().__call__(argv)
+
+    runner = Hung()
+    with pytest.raises(TrackerError, match="git fetch timed out: check gh auth status"):
+        GhTracker(runner).create_branch("k0/1-x", "main")
+    assert not any(c[:2] == ["git", "checkout"] for c in runner.calls)
+
+
+def test_the_real_runner_never_prompts_and_gives_fetch_sixty_seconds(monkeypatch, tmp_path):
+    import subprocess
+
+    seen = []
+
+    def fake_run(argv, **kwargs):
+        seen.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    run = subprocess_runner(tmp_path)
+    run(["git", "fetch", "origin", "main"])
+    run(["gh", "issue", "list"])
+
+    (fetch, fetch_kw), (_, gh_kw) = seen
+    assert fetch_kw["timeout"] == 60 and gh_kw["timeout"] == 120
+    assert fetch_kw["env"]["GIT_TERMINAL_PROMPT"] == "0"
