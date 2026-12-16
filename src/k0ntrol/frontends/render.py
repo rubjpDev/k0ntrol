@@ -283,7 +283,7 @@ class LiveRenderer:
         self._clock = clock
         self._live: Live | None = None
         self._memory_denials = 0
-        self._note = ""
+        self._note: str | None = None
         self._stretch: _Stretch | None = None
         self._handlers: dict[str, Callable[[dict], None]] = {
             "run_start": self._on_run_start,
@@ -334,8 +334,9 @@ class LiveRenderer:
             stretch.last_seen = self._clock()
 
     def _set_note(self, note: str) -> None:
-        self._note = note
-        if note:
+        """An empty ``note`` event clears it: no note is ``None``."""
+        self._note = note or None
+        if self._note:
             self._start_spinner()
         else:
             self._stop_spinner()
@@ -426,7 +427,7 @@ class LiveRenderer:
         stretch = self._stretch
         now = self._clock()
         frame = SPINNER_FRAMES[int(now * _SPINNER_FPS) % len(SPINNER_FRAMES)]
-        if self._note:
+        if self._note is not None:
             return Text.assemble((f"{frame} ", ACCENT), (self._note, ACCENT))
         if stretch is None:
             return Text("")
