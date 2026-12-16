@@ -499,6 +499,12 @@ def _resume_question(work: str, unfinished: Unfinished) -> str:
     return f"resume {work} at the {step}?"
 
 
+def _show_resume(work: str, unfinished: Unfinished, show: Callable[[str], None]) -> None:
+    show(f"{_resume_question(work, unfinished)} [y/n]")
+    for key, meaning in RESUME_ANSWERS:
+        show(f"  {key}  {meaning}")
+
+
 def _ask_resume(
     unfinished: Unfinished,
     work: str,
@@ -507,9 +513,7 @@ def _ask_resume(
 ) -> str | None:
     """The resume question and its two answers until a y or n; None on EOF."""
     while True:
-        show(f"{_resume_question(work, unfinished)} [y/n]")
-        for key, meaning in RESUME_ANSWERS:
-            show(f"  {key}  {meaning}")
+        _show_resume(work, unfinished, show)
         answer = _paused_on_interrupt(read_line, show, unfinished)
         if answer is None or answer.lower() in ("y", "n"):
             return answer and answer.lower()
