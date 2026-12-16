@@ -11,11 +11,12 @@ from rich.text import Text
 
 from k0ntrol.frontends.badges import Badge, badge_block, block_width
 from k0ntrol.frontends.logo import LOGO
+from k0ntrol.frontends.theme import BORDER, DIM, GRADIENT_END, GRADIENT_START
 
-_BORDER_COLOR = "#374151"
-_LABEL_COLOR = "#9CA3AF"
-_GRADIENT_START = (94, 234, 212)
-_GRADIENT_END = (167, 139, 250)
+_BORDER_COLOR = BORDER
+_LABEL_COLOR = DIM
+_GRADIENT_START = GRADIENT_START
+_GRADIENT_END = GRADIENT_END
 # Panel border and padding (4), the logo (25) and the gap before the labels (2).
 _LEFT_FIXED = 4 + 25 + 2
 _BADGE_GAP = 3  # between the labels and the badges

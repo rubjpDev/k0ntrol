@@ -80,3 +80,33 @@ def test_help_says_bare_k0_opens_the_repl_and_doctor_is_honest_about_live(capsys
     with pytest.raises(SystemExit):
         main(["doctor", "--help"])
     assert "--live" in capsys.readouterr().out
+
+
+class _Tty:
+    def isatty(self):
+        return True
+
+
+def test_a_dumb_terminal_gets_the_plain_front(monkeypatch):
+    from k0ntrol import cli
+
+    monkeypatch.setattr(cli.sys, "stdin", _Tty())
+    monkeypatch.setattr(cli.sys, "stdout", _Tty())
+    monkeypatch.setattr(cli.Terminal, "open", lambda **_: "terminal")
+    monkeypatch.setenv("TERM", "xterm-256color")
+    assert cli._terminal_ui() == "terminal"
+    monkeypatch.setenv("TERM", "dumb")
+    assert cli._terminal_ui() is None
+
+
+def test_a_dumb_session_prints_only_ascii_without_colour(capsys, monkeypatch):
+    monkeypatch.setenv("TERM", "dumb")
+    prompts = []
+    answers = iter(["/help", "/quit"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": prompts.append(prompt) or next(answers))
+    assert main([]) == 0
+    out = capsys.readouterr().out
+    assert out.isascii()
+    assert "\x1b" not in out
+    assert all(prompt.isascii() for prompt in prompts)
+    assert "k0ntrol" in out

@@ -10,10 +10,10 @@ from dataclasses import dataclass
 
 from rich.text import Text
 
-from k0ntrol.frontends.theme import DIM
+from k0ntrol.frontends.theme import CHIP, DIM, ROLE, WHITE
 
 _GAP = "  "  # between two badges
-_ROLE_COLOR = "#6B7280"
+_ROLE_COLOR = ROLE
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ TRACKER_BADGES: dict[str, Badge] = {
 }
 
 VCS_BADGES: dict[str, Badge] = {
-    "github": _badge("GitHub", "code", {"w": "#E5E7EB"},
+    "github": _badge("GitHub", "code", {"w": WHITE},
                      ".w.....w.",
                      ".ww...ww.",
                      ".wwwwwww.",
@@ -113,7 +113,7 @@ LLM_BADGES: dict[str, Badge] = {
                       ".oo...oo.",
                       "...ooo..o",
                       ".......oo"),
-    "ollama": _badge("Ollama", "models", {"w": "#E5E7EB"},
+    "ollama": _badge("Ollama", "models", {"w": WHITE},
                      "..w...w..",
                      "..w...w..",
                      "..wwwww..",
@@ -131,7 +131,7 @@ LLM_BADGES: dict[str, Badge] = {
                        ".........",
                        "..lllll..",
                        "........."),
-    "openai": _badge("OpenAI", "models", {"w": "#E5E7EB"},
+    "openai": _badge("OpenAI", "models", {"w": WHITE},
                      "...www...",
                      ".ww...ww.",
                      "w..www..w",
@@ -163,7 +163,7 @@ LLM_BADGES: dict[str, Badge] = {
 
 def _chip(name: str) -> Badge:
     """Any other model provider: a plain chip with its name."""
-    return _badge(name, "models", {"g": "#9CA3AF", "d": "#4B5563"},
+    return _badge(name, "models", {"g": CHIP, "d": "#4B5563"},
                   ".g.g.g.g.",
                   "ggggggggg",
                   ".gdddddg.",

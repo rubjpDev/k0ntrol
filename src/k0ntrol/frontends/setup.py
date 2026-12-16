@@ -8,8 +8,9 @@ again from ``/config``.
 """
 
 import getpass
+import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import yaml
@@ -22,7 +23,7 @@ from rich.text import Text
 from k0ntrol.config import AGENTS, HELPERS, VCS_TRACKERS, load_config
 from k0ntrol.credentials import save_credential
 from k0ntrol.frontends.prompt import Prompt
-from k0ntrol.frontends.theme import BORDER, BULLET, DIM, OK, WARN
+from k0ntrol.frontends.theme import BORDER, BULLET, DIM, OK, WARN, background_from_env
 from k0ntrol.init_flow import (
     _CLAUDE_TIER_MODELS,
     _TIER_EFFORT,
@@ -237,6 +238,24 @@ def run_provider_setup(
     load_config(root, home_dir=home)
     _print_summary(console, config)
     return path
+
+
+_BACKGROUNDS = {"dark": "Dark", "light": "Light"}
+
+
+def ask_background(
+    prompt: Prompt, environ: Mapping[str, str] = os.environ
+) -> str:
+    """The terminal's background, ``COLORFGBG``'s guess first (so preselected)."""
+    guess = background_from_env(environ)
+    options = [(guess, f"{_BACKGROUNDS[guess]} (detected)" if "COLORFGBG" in environ else _BACKGROUNDS[guess])]
+    options += [(key, label) for key, label in _BACKGROUNDS.items() if key != guess]
+    return prompt.choose("Terminal background?", options)
+
+
+def save_background(home: Path, theme: str) -> Path:
+    """Write ``ui.theme`` to the user config; other settings stay."""
+    return _write_user_config(home, {"ui": {"theme": theme}})
 
 
 _NO_LOCAL_MODELS = [

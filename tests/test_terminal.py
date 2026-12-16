@@ -466,3 +466,20 @@ def test_the_resume_prompt_names_the_work_and_the_step_not_the_run_id(tmp_path):
         ("n", "abandon: drop this run's checkpoint; your files stay as they are"),
     ]
     assert "r1" not in console.export_text()
+
+
+def test_first_run_asks_the_background_before_the_models(tmp_path, monkeypatch):
+    import yaml
+
+    monkeypatch.delenv("COLORFGBG", raising=False)
+    home = tmp_path / "home"
+    (tmp_path / "repo").mkdir()
+    ui, console = terminal(["2", "ollama", "custom", *["1"] * 6])
+    monkeypatch.setattr("k0ntrol.frontends.setup._default_lister", lambda *_: ["m"])
+
+    ui.first_run(tmp_path / "repo", home)
+
+    assert "Terminal background" in console.export_text()
+    saved = yaml.safe_load((home / ".k0ntrol" / "config.yaml").read_text())
+    assert saved["ui"] == {"theme": "light"}  # option 2 is light when dark is preselected
+    assert saved["agents"]
