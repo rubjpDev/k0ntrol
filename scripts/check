@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The CI gate as one command, so every done gate and merge gate runs the
-# same checks CI does. Keep in sync with .github/workflows/test.yml.
+# same checks CI does (invoked via scripts/pr-report in .github/workflows/test.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
