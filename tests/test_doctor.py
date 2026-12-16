@@ -735,3 +735,13 @@ def test_doctor_says_gh_is_not_logged_in():
 
     checks = free_checks(anthropic_cfg(), run=run)
     assert any(c.name == "gh" and "not logged in" in c.detail for c in checks)
+
+
+def test_effort_text_is_unverified_when_the_model_cannot_be_built():
+    from k0ntrol.providers import effort_text
+
+    def refuse():
+        raise ValueError("bad settings")
+
+    assert effort_text({"effort": "high"}, refuse) == "effort high (unverified)"
+    assert effort_text({}, refuse) == "effort none"
