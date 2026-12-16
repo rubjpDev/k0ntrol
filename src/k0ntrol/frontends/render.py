@@ -21,7 +21,7 @@ from rich.panel import Panel
 from rich.text import Text
 from rich.theme import Theme
 
-from k0ntrol.events import cost_parts
+from k0ntrol.events import RunHeader, clip, cost_parts
 from k0ntrol.frontends.diffview import render_diff
 from k0ntrol.frontends import theme
 from k0ntrol.frontends.theme import BULLET, CHECK, CROSS, ELBOW, SPINNER_FRAMES
@@ -114,7 +114,7 @@ def tool_label(tool: str | None, path: str | None = None) -> str:
 def _first_line(value: Any, limit: int = _ERR_MAX) -> str:
     lines = str(value or "").strip().splitlines()
     line = lines[0].strip() if lines else ""
-    return line if len(line) <= limit else line[: limit - 1] + "…"
+    return clip(line, limit)
 
 
 def _human(name: str) -> str:
@@ -145,25 +145,13 @@ def run_start_line(event: dict, width: int) -> Text:
     free-form task shows quoted, cut to ``width``."""
     line = Text.assemble((f"{BULLET} ", theme.ACCENT), f"/{event.get('run_kind', '?')}")
     suffix = " (resumed)" if event.get("resumed") else ""
-    shown = " · ".join(_work_parts(event))
+    shown = RunHeader.from_event(event).name()
     if shown:
         room = max(10, width - len(line.plain) - len(suffix) - 1)
         line.append(" " + _fit(shown, room), style=theme.DIM)
     if suffix:
         line.append(suffix, style=theme.DIM)
     return line
-
-
-def _work_parts(event: dict) -> list[str]:
-    ref = str(event["work_item"]).rsplit("#", 1)[-1] if event.get("work_item") else ""
-    parts = [f"#{ref}"] if ref else []
-    if event.get("question"):
-        parts.append(str(event["question"]))
-    elif event.get("title"):
-        parts.append(str(event["title"]))
-    elif event.get("task") and not ref:
-        parts.append(f'"{_first_line(event["task"], len(str(event["task"])))}"')
-    return parts
 
 
 def _fit(text: str, room: int) -> str:
@@ -176,11 +164,12 @@ def _fit(text: str, room: int) -> str:
 
 def location_line(event: dict) -> Text | None:
     """The dim line under the header: where the run works (#228)."""
+    header = RunHeader.from_event(event)
     parts = []
-    if event.get("branch") and not event.get("question"):
-        parts.append(f"branch {event['branch']}")
-    if event.get("worktree"):
-        parts.append(f"worktree {_tilde(str(event['worktree']))}")
+    if header.branch and not header.question:
+        parts.append(f"branch {header.branch}")
+    if header.worktree:
+        parts.append(f"worktree {_tilde(header.worktree)}")
     return _elbow((" · ".join(parts), theme.DIM)) if parts else None
 
 
@@ -281,7 +270,7 @@ class LiveRenderer:
         self._clock = clock
         self._live: Live | None = None
         self._memory_denials = 0
-        self._note = ""
+        self._note: str | None = None
         self._stretch: _Stretch | None = None
         self._handlers: dict[str, Callable[[dict], None]] = {
             "run_start": self._on_run_start,
@@ -332,8 +321,9 @@ class LiveRenderer:
             stretch.last_seen = self._clock()
 
     def _set_note(self, note: str) -> None:
-        self._note = note
-        if note:
+        """An empty ``note`` event clears it: no note is ``None``."""
+        self._note = note or None
+        if self._note:
             self._start_spinner()
         else:
             self._stop_spinner()
@@ -424,7 +414,7 @@ class LiveRenderer:
         stretch = self._stretch
         now = self._clock()
         frame = SPINNER_FRAMES[int(now * _SPINNER_FPS) % len(SPINNER_FRAMES)]
-        if self._note:
+        if self._note is not None:
             return Text.assemble((f"{frame} ", theme.ACCENT), (self._note, theme.ACCENT))
         if stretch is None:
             return Text("")

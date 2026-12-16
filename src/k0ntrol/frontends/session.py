@@ -11,15 +11,16 @@ from langchain.chat_models import init_chat_model
 from k0ntrol import __version__
 from k0ntrol.frontends.ask import answer_ask
 from k0ntrol.config import ConfigError, load_config
-from k0ntrol.events import cost_parts, render_event
+from k0ntrol.events import clip, cost_parts, render_event
 from k0ntrol.frontends.banner import render_banner
 from k0ntrol.frontends.klog import Klog
 from k0ntrol.frontends.render import format_elapsed, gate_notes
 from k0ntrol.providers import agent_detail
 from k0ntrol.memory.reflect import (
     Reflector,
-    apply_mem_decision,
+    decide_mem_group,
     list_pending_mem_proposals,
+    mem_group_question,
     offer_mem_proposals,
 )
 from k0ntrol.workflow import Outcome, Pending, RunRefused, Unfinished
@@ -174,30 +175,15 @@ MEM_GROUP_ANSWERS = [("all", "Approve all"), ("none", "Reject all"), ("some", "P
 def _offer_mem_with_ui(ui, root: Path) -> None:
     """Reflect's Mem.md proposals as one group picker: all, none or pick some."""
     items = list_pending_mem_proposals(root)
-    if len(items) == 1:
-        _decide_each(ui, root, items)
-    elif items:
-        answer = ui.confirm(_mem_group_question(items), MEM_GROUP_ANSWERS)
-        if answer == "some":
-            _decide_each(ui, root, items)
-        else:
-            _decide_all(root, items, answer == "all")
-
-
-def _mem_group_question(items: list[dict]) -> str:
-    lines = [f"Add to Mem.md ({len(items)} proposals):"]
-    return "\n".join(lines + [f"  - {item['body']}" for item in items])
-
-
-def _decide_all(root: Path, items: list[dict], approved: bool) -> None:
-    for item in items:
-        apply_mem_decision(root, int(str(item["id"])), approved)
-
-
-def _decide_each(ui, root: Path, items: list[dict]) -> None:
-    for item in items:
-        approved = ui.confirm(f"Add to Mem.md: {item['body']}") == "y"
-        apply_mem_decision(root, int(str(item["id"])), approved)
+    if not items:
+        return
+    answer = "some" if len(items) == 1 else ui.confirm(
+        mem_group_question(items), MEM_GROUP_ANSWERS
+    )
+    decide_mem_group(
+        root, items, answer,
+        lambda item: ui.confirm(f"Add to Mem.md: {item['body']}") == "y",
+    )
 
 
 def _reflect_writer(ui, show: Callable[[str], None], transcript: Path) -> Callable[[str], None]:
@@ -232,8 +218,11 @@ def _commands(
 ) -> dict:
     """The slash commands besides the run commands, /ask and /quit."""
     help_ = ui.help if ui is not None else lambda: show(_HELP)
-    rows = lambda: _status_rows(config, root, init)  # noqa: E731
-    status = (lambda: ui.status(rows())) if ui is not None else (lambda: _show_rows(show, rows()))
+
+    def status() -> None:
+        rows = _status_rows(config, root, init)
+        ui.status(rows) if ui is not None else _show_rows(show, rows)
+
     commands = {"/help": help_, "?": help_, "/status": status}
     commands["/klog"] = lambda: _show_klog(show, klog, root)
     if ui is not None:
@@ -516,8 +505,7 @@ _WORK_MAX = 60
 
 def _work_label(kind: str, task: str) -> str:
     """``/implement #42``: the run's kind and work item, a long task cut."""
-    task = task if len(task) <= _WORK_MAX else task[: _WORK_MAX - 1] + "…"
-    return f"/{kind} {task}".strip()
+    return f"/{kind} {clip(task, _WORK_MAX)}".strip()
 
 
 # What was happening at each workflow step, from the user's point of view.

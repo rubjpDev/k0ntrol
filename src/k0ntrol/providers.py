@@ -275,7 +275,9 @@ def free_checks(
         checks.extend(_remote_checks(runner, root))
     checks.extend(_local_server_checks(entries, cfg, http))
     checks.extend(_model_checks(_with_credentials(entries, credentials), cfg, init, env))
-    checks.extend(_detail_checks(entries, cfg, init, env))
+    checks.extend(
+        _detail_checks(entries, lambda entry: agent_detail(cfg, entry, init, env))
+    )
     return checks
 
 
@@ -283,19 +285,21 @@ def route_text(cfg: dict, entry: dict) -> str:
     """Where the entry's calls go: the base URL, else the provider default."""
     provider = entry.get("provider") or ""
     spec = REGISTRY.get(provider)
-    fallback = OLLAMA_BASE_URL if provider == "ollama" else (spec.defaults.get("base_url") if spec else None)
-    return _base_url(cfg, provider, fallback or "provider default")
+    default = OLLAMA_BASE_URL if provider == "ollama" else None
+    default = default or (spec.defaults.get("base_url") if spec else None)
+    return _base_url(cfg, provider, default or "provider default")
 
 
-def effort_text(cfg: dict, entry: dict, init: Callable, environ: Mapping[str, str]) -> str:
+def effort_text(entry: dict, build: Callable[[], Any]) -> str:
     """The effort a call actually sends: the level when the model lists it,
-    otherwise ``none`` (with the dropped level named)."""
+    otherwise ``none`` (with the dropped level named). ``build`` makes the
+    model."""
     effort = entry.get("effort")
     if not effort:
         return "effort none"
     try:
-        model = build_chat_model(cfg, entry, init=init, environ=environ)
-    except Exception:
+        model = build()
+    except Exception:  # doctor and /status must never crash on a provider's build error
         return f"effort {effort} (unverified)"
     if dropped_effort(entry, getattr(model, "profile", None)):
         return f"effort none ({effort} dropped)"
@@ -307,14 +311,16 @@ def agent_detail(cfg: dict, entry: dict, init: Callable, environ: Mapping[str, s
     return " · ".join([
         f"{entry.get('provider')}/{entry.get('model')}",
         route_text(cfg, entry),
-        effort_text(cfg, entry, init, environ),
+        effort_text(
+            entry, lambda: build_chat_model(cfg, entry, init=init, environ=environ)
+        ),
     ])
 
 
-def _detail_checks(entries: dict[str, dict], cfg: dict, init: Callable,
-                   environ: Mapping[str, str]) -> list[Check]:
-    return [Check(label, "ok", agent_detail(cfg, entry, init, environ))
-            for label, entry in entries.items()]
+def _detail_checks(
+    entries: dict[str, dict], detail: Callable[[dict], str]
+) -> list[Check]:
+    return [Check(label, "ok", detail(entry)) for label, entry in entries.items()]
 
 
 def _with_credentials(entries: dict[str, dict], credentials: list[Check]) -> dict[str, dict]:
