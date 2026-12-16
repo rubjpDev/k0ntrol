@@ -399,7 +399,7 @@ def _spinner_stats(stretch: _Stretch, elapsed: float) -> str:
 
 # --- gate panel -------------------------------------------------------------
 
-_MARKDOWN_STARTS = ("## Agent Brief", "## Review")
+_MARKDOWN_STARTS = ("## Agent Brief", "## Review", "**Category:**")
 _PR_PREFIX = re.compile(r"^PR \d+\n\n")
 _STATUS_LINE = re.compile(r"^(\?\?| [MAD]|[MAD] |[MAD]{2}) ")
 _DIFF_HEADERS = ("diff --git", "+++", "---", "@@")
@@ -458,11 +458,25 @@ _GATE_MARKDOWN = Theme({
 })
 
 
+GATE_PAUSE_HINT = "Ctrl-C pauses · resume later, or abandon at the resume prompt"
+
+
+def gate_notes(effect: str = "") -> list[str]:
+    """The lines under a gate: what ``ok`` does on GitHub, then how to pause."""
+    return [effect, GATE_PAUSE_HINT] if effect else [GATE_PAUSE_HINT]
+
+
 def render_gate(
-    console: Console, *, gate: str, question: str, detail: str, diff: str = ""
+    console: Console,
+    *,
+    gate: str,
+    question: str,
+    detail: str,
+    diff: str = "",
+    effect: str = "",
 ) -> None:
     """Print a human gate as a rounded panel holding `detail`, then `diff`
-    file by file (see `diffview`).
+    file by file (see `diffview`), then the dim notes of `gate_notes`.
 
     `question` is not printed: the option selector shows it.
     """
@@ -470,6 +484,8 @@ def render_gate(
         _print_gate_panel(console, gate, detail)
     if diff.strip():
         console.print(render_diff(diff))
+    for note in gate_notes(effect):
+        console.print(Text(note, style=DIM))
 
 
 def _print_gate_panel(console: Console, gate: str, detail: str) -> None:
