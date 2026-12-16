@@ -3,15 +3,97 @@
 Modelled on Claude Code's terminal UI: a bullet per action, an elbow for
 its result, a spinner while an agent works, a pointer for the selected
 option. Colours are rich style strings.
+
+The palette follows ``ui.theme`` in the user config (``dark`` or ``light``),
+else ``COLORFGBG``, else dark; it is fixed when this module loads.
 """
 
-ACCENT = "#A78BFA"  # violet: bullets, pointer, active option
-BRAND = "#5EEAD4"  # teal: the k0 logo's start colour, prompts
-DIM = "#9CA3AF"  # grey: secondary text, hints, timings
-BORDER = "#374151"  # dark grey: panels, rules
-OK = "#4ADE80"  # green: success, approvals, added lines
-ERROR = "#F87171"  # red: failures, denials, removed lines
-WARN = "#FBBF24"  # amber: limits, warnings, pauses
+import os
+import re
+import unicodedata
+from collections.abc import Mapping
+from pathlib import Path
+
+import yaml
+
+PALETTES: dict[str, dict[str, str]] = {
+    "dark": {
+        "accent": "#A78BFA",  # violet: bullets, pointer, active option
+        "brand": "#5EEAD4",  # teal: the k0 logo's start colour, prompts
+        "dim": "#9CA3AF",  # grey: secondary text, hints, timings
+        "border": "#374151",  # dark grey: panels, rules
+        "ok": "#4ADE80",  # green: success, approvals, added lines
+        "error": "#F87171",  # red: failures, denials, removed lines
+        "warn": "#FBBF24",  # amber: limits, warnings, pauses
+        "role": "#6B7280",  # badge role labels
+        "white": "#E5E7EB",  # badge icons drawn in white
+        "chip": "#9CA3AF",  # a plain provider chip
+    },
+    # Darker shades of the same hues, for a light terminal background.
+    "light": {
+        "accent": "#6D28D9",
+        "brand": "#0F766E",
+        "dim": "#4B5563",
+        "border": "#6B7280",
+        "ok": "#15803D",
+        "error": "#B91C1C",
+        "warn": "#B45309",
+        "role": "#4B5563",
+        "white": "#1F2937",
+        "chip": "#4B5563",
+    },
+}
+# The logo's left-to-right colour ramp, as RGB channels.
+GRADIENTS = {
+    "dark": ((94, 234, 212), (167, 139, 250)),
+    "light": ((15, 118, 110), (109, 40, 217)),
+}
+_LIGHT_BACKGROUNDS = ("7", "15")  # COLORFGBG background indices of a light terminal
+
+
+def background_from_env(environ: Mapping[str, str]) -> str:
+    """``light`` when ``COLORFGBG`` ("fg;bg") names a light background."""
+    background = environ.get("COLORFGBG", "").rsplit(";", 1)[-1]
+    return "light" if background in _LIGHT_BACKGROUNDS else "dark"
+
+
+def resolve_theme(configured: object, environ: Mapping[str, str]) -> str:
+    """The configured theme, else the one ``COLORFGBG`` hints at, else dark."""
+    if configured in PALETTES:
+        return str(configured)
+    return background_from_env(environ)
+
+
+def configured_theme(home: Path) -> str | None:
+    """``ui.theme`` from the user config; None when unset or unreadable."""
+    try:
+        data = yaml.safe_load((home / ".k0ntrol" / "config.yaml").read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return None
+    ui = data.get("ui") if isinstance(data, dict) else None
+    return ui.get("theme") if isinstance(ui, dict) else None
+
+
+def _home() -> Path:
+    try:
+        return Path.home()
+    except RuntimeError:
+        return Path("/nonexistent")
+
+
+ACTIVE = resolve_theme(configured_theme(_home()), os.environ)
+_PALETTE = PALETTES[ACTIVE]
+ACCENT = _PALETTE["accent"]
+BRAND = _PALETTE["brand"]
+DIM = _PALETTE["dim"]
+BORDER = _PALETTE["border"]
+OK = _PALETTE["ok"]
+ERROR = _PALETTE["error"]
+WARN = _PALETTE["warn"]
+ROLE = _PALETTE["role"]
+WHITE = _PALETTE["white"]
+CHIP = _PALETTE["chip"]
+GRADIENT_START, GRADIENT_END = GRADIENTS[ACTIVE]
 
 BULLET = "⏺"  # one action or message
 ELBOW = "⎿"  # the result under an action
@@ -22,3 +104,27 @@ SPINNER_FRAMES = ("·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", 
 
 # Workflow agents show in capitals, helpers in lower case (GLOSSARY).
 AGENTS = ("planner", "researcher", "implementer", "reviewer", "chatty")
+
+ASCII_SPINNER_FRAMES = ("-", "\\", "|", "/")
+
+# What `TERM=dumb` shows instead of the glyphs, box art and block art.
+_ASCII = {
+    BULLET: "*", POINTER: ">", ELBOW: "-", CHECK: "ok", CROSS: "x",
+    "›": ">", "·": "-", "…": "...", "—": "-", "–": "-", "×": "x",
+}
+_ASCII_ART = {
+    **dict.fromkeys("─━┄┈", "-"), **dict.fromkeys("│┃", "|"),
+    **dict.fromkeys("╭╮╰╯┌┐└┘├┤┬┴┼", "+"), **dict.fromkeys("▀▄█▌▐▘▗▖▙▛▜▟▝▞▚", "#"),
+}
+_ASCII_TABLE = str.maketrans({**_ASCII, **_ASCII_ART})
+_SGR = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def is_dumb(environ: Mapping[str, str]) -> bool:
+    return environ.get("TERM") == "dumb"
+
+
+def asciify(text: str) -> str:
+    """``text`` as plain ASCII: no colour codes, glyphs, box or block art."""
+    plain = _SGR.sub("", text).translate(_ASCII_TABLE)
+    return unicodedata.normalize("NFKD", plain).encode("ascii", "ignore").decode("ascii")

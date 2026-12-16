@@ -1,4 +1,5 @@
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from k0ntrol.events import (
 from k0ntrol.frontends.banner import color_enabled
 from k0ntrol.frontends.session import run_session
 from k0ntrol.frontends.terminal import Terminal, needs_project_setup, needs_provider_setup
+from k0ntrol.frontends.theme import asciify, is_dumb
 from k0ntrol.helpers import helper_invoker
 from k0ntrol.init_flow import run_init
 from k0ntrol.memory.refresh import refresh_memory
@@ -107,6 +109,8 @@ def _run_session(*, init=init_chat_model) -> int:
     except ConfigError as error:
         print(f"config error: {error}", file=sys.stderr)
         return 1
+    if is_dumb(os.environ):
+        return _run_dumb_session(root, config, init)
     return run_session(
         lambda: input("› "),
         print,
@@ -117,6 +121,21 @@ def _run_session(*, init=init_chat_model) -> int:
         init=init,
         stream=lambda text: print(text, end="", flush=True),
         ui=ui,
+    )
+
+
+def _run_dumb_session(root: Path, config: dict, init) -> int:
+    """The plain front with ASCII only: no colour, glyphs or box art."""
+    return run_session(
+        lambda: input("> "),
+        lambda text: print(asciify(text)),
+        root=root,
+        config=config,
+        color=False,
+        echo_input=False,
+        init=init,
+        stream=lambda text: print(asciify(text), end="", flush=True),
+        ui=None,
     )
 
 
@@ -133,8 +152,9 @@ def _first_run(ui: Terminal, root: Path) -> bool:
 
 
 def _terminal_ui() -> Terminal | None:
-    """The Claude Code-style front in a real terminal; plain lines otherwise."""
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+    """The Claude Code-style front in a real terminal; plain lines otherwise
+    (a pipe, or `TERM=dumb`)."""
+    if is_dumb(os.environ) or not (sys.stdin.isatty() and sys.stdout.isatty()):
         return None
     return Terminal.open(history=Path.home() / ".k0ntrol" / "history")
 

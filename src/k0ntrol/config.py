@@ -101,6 +101,18 @@ def _validate_top_level(cfg: dict) -> list[str]:
     errors.extend(_validate_roster("helpers", cfg.get("helpers")))
     errors.extend(_validate_providers(cfg.get("providers")))
     errors.extend(_validate_search(cfg.get("search")))
+    errors.extend(_validate_ui(cfg.get("ui")))
+    return errors
+
+
+def _validate_ui(value: object) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, Mapping):
+        return ["ui: must be a mapping"]
+    errors = [f"ui.{key}: unknown key" for key in value if key != "theme"]
+    if "theme" in value:
+        errors.extend(_validate_choice("ui.theme", value["theme"], ("dark", "light")))
     return errors
 
 

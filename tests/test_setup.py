@@ -669,3 +669,43 @@ def test_a_local_provider_that_is_down_lets_you_choose_another(tmp_path):
 
     assert user_config(home)["agents"]["planner"]["provider"] == "anthropic"
     assert "<urlopen" not in screen(console)
+
+
+# --- terminal background --------------------------------------------------------
+
+
+def background_options(environ):
+    seen = []
+
+    class Spy:
+        def choose(self, question, options, disabled=()):
+            seen.append((question, options))
+            return options[0][0]
+
+    chosen = screens.ask_background(Spy(), environ)
+    return chosen, seen[0]
+
+
+def test_setup_preselects_light_when_colorfgbg_says_so():
+    chosen, (question, options) = background_options({"COLORFGBG": "0;15"})
+    assert "background" in question
+    assert chosen == "light"
+    assert {key for key, _ in options} == {"dark", "light"}
+
+
+def test_setup_preselects_dark_when_colorfgbg_is_unset():
+    chosen, _ = background_options({})
+    assert chosen == "dark"
+
+
+def test_the_background_answer_is_saved_beside_the_models(tmp_path):
+    home = tmp_path / "home"
+    screens.save_background(home, "light")
+    path = run_provider_setup(
+        home, make_prompt(make_console(), "ollama", "custom", *["1"] * 6), make_console(),
+        root=tmp_path, list_models=lambda *_: ["m"],
+    )
+    config = yaml.safe_load(path.read_text())
+    assert config["ui"] == {"theme": "light"}
+    assert config["agents"]
+    assert load_config(tmp_path, home_dir=home)["ui"]["theme"] == "light"

@@ -28,7 +28,12 @@ from k0ntrol.frontends.editor import LineEditor, raw_key_reader
 from k0ntrol.frontends.badges import service_badges
 from k0ntrol.frontends.banner import banner_layout, color_enabled
 from k0ntrol.frontends.render import LiveRenderer, format_elapsed, format_tokens, render_gate
-from k0ntrol.frontends.setup import run_project_setup, run_provider_setup
+from k0ntrol.frontends.setup import (
+    ask_background,
+    run_project_setup,
+    run_provider_setup,
+    save_background,
+)
 from k0ntrol.pricing import estimate_cost
 from k0ntrol.frontends.theme import ACCENT, BULLET, DIM, ERROR, WARN
 
@@ -277,6 +282,7 @@ class Terminal:
         if needs_project_setup(root):
             run_project_setup(root, self._prompt, self._console)
         if needs_provider_setup(home):
+            save_background(home, ask_background(self._prompt))
             self._setup_provider(root, home)
 
     def configure(self, root: Path, home: Path) -> None:
