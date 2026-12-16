@@ -904,7 +904,7 @@ def make_branch_setup(ctx: RunContext) -> Callable[[dict], dict]:
     def node(state: dict) -> dict:
         branch = _branch_for(ctx, state)
         reset_scan_output(ctx.root)
-        ctx.tracker.create_branch(branch, ctx.base_branch)
+        _create_branch(ctx, branch)
         tip = None if state.get("ci_approved_sha") else remote_tip(ctx.root, branch)
         update = _reconcile(ctx, branch)
         if update is None:
@@ -919,6 +919,15 @@ def make_branch_setup(ctx: RunContext) -> Callable[[dict], dict]:
         }
 
     return node
+
+
+def _create_branch(ctx: RunContext, branch: str) -> None:
+    """Cut the branch behind a ``fetching origin…`` spinner (#228)."""
+    ctx.writer.working(note="fetching origin…")
+    try:
+        ctx.tracker.create_branch(branch, ctx.base_branch)
+    finally:
+        ctx.writer.working(note="")
 
 
 def _branch_for(ctx: RunContext, state: dict) -> str:

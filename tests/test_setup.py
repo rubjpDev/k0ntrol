@@ -62,10 +62,6 @@ def user_config(home):
 @pytest.mark.parametrize(
     "marker, command",
     [
-        ("uv.lock", "uv run pytest -q"),
-        ("pyproject.toml", "pytest -q"),
-        ("setup.cfg", "pytest -q"),
-        ("pytest.ini", "pytest -q"),
         ("package.json", "npm test"),
         ("go.mod", "go test ./..."),
         ("Cargo.toml", "cargo test"),
@@ -77,11 +73,32 @@ def test_suggest_test_command_by_marker_file(tmp_path, marker, command):
     assert suggest_test_command(tmp_path) == command
 
 
-def test_suggest_test_command_prefers_uv_lock(tmp_path):
-    (tmp_path / "pyproject.toml").write_text("")
-    (tmp_path / "uv.lock").write_text("")
+def test_pytest_in_the_lockfile_suggests_uv_run_pytest(tmp_path):
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
 
     assert suggest_test_command(tmp_path) == "uv run pytest -q"
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [
+        '[project]\ndependencies = ["pytest>=8"]\n',
+        '[project.optional-dependencies]\ntest = ["pytest"]\n',
+        '[dependency-groups]\ndev = ["pytest"]\n',
+    ],
+)
+def test_pytest_declared_in_pyproject_suggests_plain_pytest(tmp_path, pyproject):
+    (tmp_path / "pyproject.toml").write_text(pyproject)
+
+    assert suggest_test_command(tmp_path) == "pytest -q"
+
+
+def test_a_python_repo_that_never_mentions_pytest_gets_no_suggestion(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["rich"]\n')
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "rich"\n')
+
+    assert suggest_test_command(tmp_path) is None
 
 
 def test_suggest_test_command_without_a_marker(tmp_path):
@@ -91,7 +108,7 @@ def test_suggest_test_command_without_a_marker(tmp_path):
 def test_project_setup_writes_the_answers(tmp_path):
     root = tmp_path / "shop"
     root.mkdir()
-    (root / "uv.lock").write_text("")
+    (root / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
     console = make_console()
 
     path = run_project_setup(root, make_prompt(console, "1", "1", "1", "1"), console)
@@ -652,3 +669,64 @@ def test_a_local_provider_that_is_down_lets_you_choose_another(tmp_path):
 
     assert user_config(home)["agents"]["planner"]["provider"] == "anthropic"
     assert "<urlopen" not in screen(console)
+
+
+# --- terminal background --------------------------------------------------------
+
+
+def background_options(environ):
+    seen = []
+
+    class Spy:
+        def choose(self, question, options, disabled=()):
+            seen.append((question, options))
+            return options[0][0]
+
+    chosen = screens.ask_background(Spy(), environ)
+    return chosen, seen[0]
+
+
+def test_setup_preselects_light_when_colorfgbg_says_so():
+    chosen, (question, options) = background_options({"COLORFGBG": "0;15"})
+    assert "background" in question
+    assert chosen == "light"
+    assert {key for key, _ in options} == {"dark", "light"}
+
+
+def test_setup_preselects_dark_when_colorfgbg_is_unset():
+    chosen, _ = background_options({})
+    assert chosen == "dark"
+
+
+def test_the_background_answer_is_saved_beside_the_models(tmp_path):
+    home = tmp_path / "home"
+    screens.save_background(home, "light")
+    path = run_provider_setup(
+        home, make_prompt(make_console(), "ollama", "custom", *["1"] * 6), make_console(),
+        root=tmp_path, list_models=lambda *_: ["m"],
+    )
+    config = yaml.safe_load(path.read_text())
+    assert config["ui"] == {"theme": "light"}
+    assert config["agents"]
+    assert load_config(tmp_path, home_dir=home)["ui"]["theme"] == "light"
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [
+        '[project]\ndependencies = ["pytest-cov"]\n',
+        "[tool.pytest.ini_options]\naddopts = '-q'\n",
+        '[project]\ndependencies = ["pytest-cov"]\n[tool.pytest.ini_options]\n',
+        "[project\n",
+    ],
+)
+def test_only_a_declared_pytest_requirement_counts(tmp_path, pyproject):
+    (tmp_path / "pyproject.toml").write_text(pyproject)
+
+    assert suggest_test_command(tmp_path) is None
+
+
+def test_a_lockfile_package_other_than_pytest_does_not_count(tmp_path):
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest-cov"\n')
+
+    assert suggest_test_command(tmp_path) is None

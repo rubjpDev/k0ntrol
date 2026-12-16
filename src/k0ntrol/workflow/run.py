@@ -44,6 +44,7 @@ from k0ntrol.events import (  # noqa: E402
     EventWriter,
     EventWriteError,
     ProgressRenderer,
+    RunHeader,
     events_path,
     new_run_id,
     run_cost,
@@ -69,6 +70,7 @@ from k0ntrol.workflow.change import (  # noqa: E402
     drop_worktree_snapshot,
     existing_branch,
     has_origin,
+    linked_worktree,
     is_git_repo,
     snapshot_worktree,
     worktree_snapshot_dir,
@@ -134,6 +136,9 @@ class Outcome:
     agent_runs: dict[str, int] = field(default_factory=dict)
     validator_reds: int = 0
     model_calls: int = 0
+    branch: str | None = None  # the run's branch, for the done line (#228)
+    change_url: str | None = None  # the draft PR's URL
+    published: tuple[tuple[str, str], ...] = ()  # (ref, url) per issue /plan opened
 
 
 @dataclass(frozen=True)
@@ -146,6 +151,7 @@ class Pending:
     answers: tuple[str, ...]
     detail: str = ""
     diff: str = ""  # the change as a git diff, drawn file by file
+    effect: str = ""  # what ``ok`` does on GitHub, when it does anything
 
 
 @dataclass(frozen=True)
@@ -226,10 +232,15 @@ def start(
         try:
             ctx.writer.run_start(
                 kind,
-                work_item=item.qualified_ref if item else None,
                 version=__version__,
                 session=session,
-                **_header(kind, item, input_text, root),
+                **_header(
+                    kind,
+                    item.qualified_ref if item else None,
+                    item.title if item else None,
+                    input_text,
+                    root,
+                ),
             )
             graph.invoke(
                 _initial_state(
@@ -300,9 +311,9 @@ def resume(
             ctx.writer.run_start(
                 kind,
                 resumed=True,
-                branch=current_branch(root),
                 version=__version__,
                 session=session,
+                **_resume_header(kind, state.values, root),
             )
             _advance(ctx, graph, state, decision, config)
             return _finish(ctx, graph, run_id, config)
@@ -566,12 +577,40 @@ def _implement_preflight(kind: str, item, root: Path, run_id: str) -> None:
         _snapshot_worktree(root, run_id)
 
 
-def _header(kind: str, item, input_text: str, root: Path) -> dict:
-    """What the run header names: a ``/research <question>`` its question,
-    every other run its branch (#205)."""
-    if kind == "research" and item is None:
-        return {"question": input_text}
-    return {"branch": current_branch(root)}
+def _header(
+    kind: str, work_item: str | None, title: str | None, text, root: Path
+) -> dict:
+    """The ``run_start`` fields naming the work (#228): the item and its
+    title; else a ``/research`` question or a free-form task. A research
+    question has no location; every other run adds its branch and a linked
+    worktree's path."""
+    if work_item is None and kind == "research":
+        return RunHeader(question=text).fields()
+    task = None if work_item or text is None else str(text).strip()
+    return RunHeader(
+        work_item=work_item,
+        title=title,
+        task=task,
+        branch=current_branch(root),
+        worktree=_worktree_path(root),
+    ).fields()
+
+
+def _worktree_path(root: Path) -> str | None:
+    worktree = linked_worktree(root)
+    return str(worktree) if worktree else None
+
+
+def _resume_header(kind: str, values: dict, root: Path) -> dict:
+    """The resumed run's header: the same work and location as its start."""
+    ref = values.get("item_ref")
+    return _header(
+        kind,
+        f"#{ref}" if ref else None,
+        values.get("item_title"),
+        values.get("task"),
+        root,
+    )
 
 
 _LOCAL_ONLY = (
@@ -1147,7 +1186,19 @@ def _finish(ctx: RunContext, graph, run_id: str, config: RunnableConfig) -> Resu
         agent_runs=cost["agent_runs"],
         validator_reds=cost["validator_reds"],
         model_calls=cost["model_calls"],
+        branch=values.get("branch"),
+        change_url=values.get("change_url") or None,
+        published=_published(values),
     )
+
+
+def _published(values: dict) -> tuple[tuple[str, str], ...]:
+    """``/plan``'s published spec and tickets as ``(ref, url)`` pairs."""
+    if not values.get("ticket_urls"):
+        return ()
+    pairs = [(values["item_ref"], values.get("item_url", ""))]
+    pairs += zip(values["ticket_refs"], values["ticket_urls"])
+    return tuple(pairs)
 
 
 def _pending(run_id: str, payload: dict) -> Pending:
@@ -1158,6 +1209,7 @@ def _pending(run_id: str, payload: dict) -> Pending:
         answers=tuple(str(a) for a in payload.get("answers", ())),
         detail=str(payload.get("detail", "")),
         diff=str(payload.get("diff", "")),
+        effect=str(payload.get("effect", "")),
     )
 
 

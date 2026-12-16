@@ -89,7 +89,10 @@ class RunContext:
         key = name if slot is None else f"{name}:{slot}"
         if key not in self._agents:
             names = allowlist_for(
-                name, tracker=self.tracker is not None, read_only=read_only
+                name,
+                tracker=self.tracker is not None,
+                read_only=read_only,
+                cfg=self.cfg,
             )
             tools = agent_tools(
                 name,

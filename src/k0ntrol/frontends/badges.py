@@ -10,10 +10,9 @@ from dataclasses import dataclass
 
 from rich.text import Text
 
-from k0ntrol.frontends.theme import DIM
+from k0ntrol.frontends import theme
 
 _GAP = "  "  # between two badges
-_ROLE_COLOR = "#6B7280"
 
 
 @dataclass(frozen=True)
@@ -65,7 +64,7 @@ TRACKER_BADGES: dict[str, Badge] = {
 }
 
 VCS_BADGES: dict[str, Badge] = {
-    "github": _badge("GitHub", "code", {"w": "#E5E7EB"},
+    "github": _badge("GitHub", "code", {"w": "white"},
                      ".w.....w.",
                      ".ww...ww.",
                      ".wwwwwww.",
@@ -113,7 +112,7 @@ LLM_BADGES: dict[str, Badge] = {
                       ".oo...oo.",
                       "...ooo..o",
                       ".......oo"),
-    "ollama": _badge("Ollama", "models", {"w": "#E5E7EB"},
+    "ollama": _badge("Ollama", "models", {"w": "white"},
                      "..w...w..",
                      "..w...w..",
                      "..wwwww..",
@@ -131,7 +130,7 @@ LLM_BADGES: dict[str, Badge] = {
                        ".........",
                        "..lllll..",
                        "........."),
-    "openai": _badge("OpenAI", "models", {"w": "#E5E7EB"},
+    "openai": _badge("OpenAI", "models", {"w": "white"},
                      "...www...",
                      ".ww...ww.",
                      "w..www..w",
@@ -163,7 +162,7 @@ LLM_BADGES: dict[str, Badge] = {
 
 def _chip(name: str) -> Badge:
     """Any other model provider: a plain chip with its name."""
-    return _badge(name, "models", {"g": "#9CA3AF", "d": "#4B5563"},
+    return _badge(name, "models", {"g": theme.CHIP, "d": "#4B5563"},
                   ".g.g.g.g.",
                   "ggggggggg",
                   ".gdddddg.",
@@ -186,12 +185,12 @@ def service_badges(*, tracker: str | None, vcs: str | None, provider: str | None
 def half_block(top: str, bottom: str, colors: dict[str, str]) -> tuple[str, str]:
     """One text cell holding two pixels: the character and its style."""
     if top == bottom:
-        return (" ", "") if top == "." else ("█", colors[top])
+        return (" ", "") if top == "." else ("█", theme.colour(colors[top]))
     if bottom == ".":
-        return "▀", colors[top]
+        return "▀", theme.colour(colors[top])
     if top == ".":
-        return "▄", colors[bottom]
-    return "▀", f"{colors[top]} on {colors[bottom]}"
+        return "▄", theme.colour(colors[bottom])
+    return "▀", f"{theme.colour(colors[top])} on {theme.colour(colors[bottom])}"
 
 
 def _width(badge: Badge) -> int:
@@ -216,7 +215,7 @@ def _icon_rows(badge: Badge) -> list[Text]:
 def _column(badge: Badge) -> list[Text]:
     """A badge's rows, each centred to the badge width."""
     width = _width(badge)
-    rows = [*_icon_rows(badge), Text(badge.name, style=DIM), Text(badge.role, style=_ROLE_COLOR)]
+    rows = [*_icon_rows(badge), Text(badge.name, style=theme.DIM), Text(badge.role, style=theme.ROLE)]
     for row in rows:
         row.align("center", width)
     return rows

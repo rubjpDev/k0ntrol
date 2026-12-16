@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from rich.box import ROUNDED
@@ -20,22 +21,10 @@ from rich.panel import Panel
 from rich.text import Text
 from rich.theme import Theme
 
-from k0ntrol.events import cost_parts
+from k0ntrol.events import RunHeader, clip, cost_parts
 from k0ntrol.frontends.diffview import render_diff
-from k0ntrol.frontends.theme import (
-    ACCENT,
-    BORDER,
-    BRAND,
-    BULLET,
-    CHECK,
-    CROSS,
-    DIM,
-    ELBOW,
-    ERROR,
-    OK,
-    SPINNER_FRAMES,
-    WARN,
-)
+from k0ntrol.frontends import theme
+from k0ntrol.frontends.theme import BULLET, CHECK, CROSS, ELBOW, SPINNER_FRAMES
 
 _ERR_MAX = 160
 _GATE_MAX_LINES = 300
@@ -78,7 +67,6 @@ _DECISIONS = {
     "stop": "stopped",
 }
 
-_OUTCOME_STYLES = {"done": OK, "stuck": ERROR}
 _OUTCOME_GLYPHS = {"done": f"{CHECK} ", "stuck": f"{CROSS} "}
 
 
@@ -126,7 +114,7 @@ def tool_label(tool: str | None, path: str | None = None) -> str:
 def _first_line(value: Any, limit: int = _ERR_MAX) -> str:
     lines = str(value or "").strip().splitlines()
     line = lines[0].strip() if lines else ""
-    return line if len(line) <= limit else line[: limit - 1] + "…"
+    return clip(line, limit)
 
 
 def _human(name: str) -> str:
@@ -134,7 +122,15 @@ def _human(name: str) -> str:
 
 
 def _elbow(*parts: tuple[str, str]) -> Text:
-    return Text.assemble((f"  {ELBOW}  ", DIM), *parts)
+    return Text.assemble((f"  {ELBOW}  ", theme.DIM), *parts)
+
+
+def _is_memory_denial(event: dict) -> bool:
+    """A ``path_guard`` refusal of a ``.k0-mem`` path: expected, since the
+    guard protects local memory from the agents (ADR 0006)."""
+    if event.get("denied") != "path_guard":
+        return False
+    return ".k0-mem" in PurePosixPath(str(event.get("path") or "")).parts
 
 
 def _as_int(value: Any) -> int:
@@ -144,26 +140,53 @@ def _as_int(value: Any) -> int:
 # --- one line per event kind ------------------------------------------------
 
 
-def run_start_line(event: dict) -> Text:
-    line = Text.assemble((f"{BULLET} ", ACCENT), f"/{event.get('run_kind', '?')}")
-    keys = ("work_item", "question") if event.get("question") else ("work_item", "branch")
-    shown = [str(event[key]) for key in keys if event.get(key)]
+def run_start_line(event: dict, width: int) -> Text:
+    """``/implement #42 · Title``: the work, never the branch (#228). A
+    free-form task shows quoted, cut to ``width``."""
+    line = Text.assemble((f"{BULLET} ", theme.ACCENT), f"/{event.get('run_kind', '?')}")
+    suffix = " (resumed)" if event.get("resumed") else ""
+    shown = RunHeader.from_event(event).name()
     if shown:
-        line.append(" " + " · ".join(shown), style=DIM)
-    if event.get("resumed"):
-        line.append(" (resumed)", style=DIM)
+        room = max(10, width - len(line.plain) - len(suffix) - 1)
+        line.append(" " + _fit(shown, room), style=theme.DIM)
+    if suffix:
+        line.append(suffix, style=theme.DIM)
     return line
+
+
+def _fit(text: str, room: int) -> str:
+    """``text`` cut to ``room`` columns; a quoted task keeps its closing quote."""
+    if len(text) <= room:
+        return text
+    cut = text[: room - 2].rstrip()
+    return cut + ('…"' if text.endswith('"') else "…")
+
+
+def location_line(event: dict) -> Text | None:
+    """The dim line under the header: where the run works (#228)."""
+    header = RunHeader.from_event(event)
+    parts = []
+    if header.branch and not header.question:
+        parts.append(f"branch {header.branch}")
+    if header.worktree:
+        parts.append(f"worktree {_tilde(header.worktree)}")
+    return _elbow((" · ".join(parts), theme.DIM)) if parts else None
+
+
+def _tilde(path: str) -> str:
+    home = str(Path.home())
+    return "~" + path[len(home):] if path.startswith(home + "/") else path
 
 
 def header_line(key: str, *, is_agent: bool) -> Text:
     if is_agent:
-        return Text.assemble((f"{BULLET} ", ACCENT), (key.upper(), f"bold {ACCENT}"))
-    return Text(f"{BULLET} {key}", style=DIM)
+        return Text.assemble((f"{BULLET} ", theme.ACCENT), (key.upper(), f"bold {theme.ACCENT}"))
+    return Text(f"{BULLET} {key}", style=theme.DIM)
 
 
 def model_failure_line(event: dict) -> Text:
     reason = _first_line(event.get("err"))
-    return _elbow((f"{CROSS} model call failed: {reason}", ERROR))
+    return _elbow((f"{CROSS} model call failed: {reason}", theme.ERROR))
 
 
 def tool_line(event: dict) -> Text:
@@ -171,27 +194,27 @@ def tool_line(event: dict) -> Text:
     if event.get("denied"):
         reason = event["denied"]
         suffix = f" ({reason})" if isinstance(reason, str) else ""
-        return _elbow((f"{CROSS} {label} denied{suffix}", ERROR))
+        return _elbow((f"{CROSS} {label} denied{suffix}", theme.ERROR))
     if event.get("ok") is False:
         detail = _first_line(event.get("err"))
-        return _elbow((f"{CROSS} {label}{': ' + detail if detail else ''}", WARN))
+        return _elbow((f"{CROSS} {label}{': ' + detail if detail else ''}", theme.WARN))
     line = _elbow((label, ""))
     if isinstance(event.get("ms"), int | float):
-        line.append(f" · {format_ms(event['ms'])}", style=DIM)
+        line.append(f" · {format_ms(event['ms'])}", style=theme.DIM)
     return line
 
 
 def check_line(gate: str, result: str) -> Text:
     name = _CHECK_NAMES.get(gate, _human(gate))
     if result == "pass":
-        return Text(f"{BULLET} {name} passed", style=OK)
-    return Text(f"{BULLET} {name} failed", style=ERROR)
+        return Text(f"{BULLET} {name} passed", style=theme.OK)
+    return Text(f"{BULLET} {name} failed", style=theme.ERROR)
 
 
 def decision_line(gate: str, result: str) -> Text:
     title = _GATE_TITLES.get(gate, _human(gate))
     verdict = _DECISIONS.get(result, result)
-    return Text.assemble((f"{BULLET} ", ACCENT), f"{title} · {verdict}")
+    return Text.assemble((f"{BULLET} ", theme.ACCENT), f"{title} · {verdict}")
 
 
 def run_end_line(event: dict) -> Text:
@@ -207,7 +230,7 @@ def run_end_line(event: dict) -> Text:
         event.get("validator_reds"),
         event.get("model_calls"),
     )
-    style = _OUTCOME_STYLES.get(outcome, WARN)
+    style = {"done": theme.OK, "stuck": theme.ERROR}.get(outcome, theme.WARN)
     return Text(_OUTCOME_GLYPHS.get(outcome, "") + " · ".join(parts), style=style)
 
 
@@ -246,6 +269,8 @@ class LiveRenderer:
         self._spinner = spinner
         self._clock = clock
         self._live: Live | None = None
+        self._memory_denials = 0
+        self._note: str | None = None
         self._stretch: _Stretch | None = None
         self._handlers: dict[str, Callable[[dict], None]] = {
             "run_start": self._on_run_start,
@@ -279,14 +304,29 @@ class LiveRenderer:
     def _on_run_start(self, event: dict) -> None:
         self._stop_spinner()
         self._stretch = None
-        self._console.print(run_start_line(event))
+        self._console.print(run_start_line(event, self._console.width))
+        location = location_line(event)
+        if location is not None:
+            self._console.print(location)
 
     def _on_working(self, event: dict) -> None:
-        """A model or tool call just started: show who and what, now."""
+        """A model or tool call just started: show who and what, now. A
+        ``note`` (a git fetch, #228) is shown as is until an empty one clears it."""
+        if "note" in event:
+            self._set_note(str(event["note"]))
+            return
         stretch = self._enter(event)
         if stretch is not None:
             stretch.activity = tool_label(event.get("tool"), event.get("path")) if event.get("tool") else "thinking"
             stretch.last_seen = self._clock()
+
+    def _set_note(self, note: str) -> None:
+        """An empty ``note`` event clears it: no note is ``None``."""
+        self._note = note or None
+        if self._note:
+            self._start_spinner()
+        else:
+            self._stop_spinner()
 
     def _on_model(self, event: dict) -> None:
         stretch = self._enter(event)
@@ -303,7 +343,17 @@ class LiveRenderer:
         if stretch is not None:
             stretch.last_seen = self._clock()
             stretch.activity = "thinking"
-        self._console.print(tool_line(event))
+        if _is_memory_denial(event):
+            self._memory_denials += 1
+        else:
+            self._console.print(tool_line(event))
+
+    def _flush_memory_denials(self) -> None:
+        """One dim line for the run's expected ``.k0-mem`` denials."""
+        if self._memory_denials:
+            line = f".k0-mem is off limits to agents · {self._memory_denials} denied"
+            self._console.print(_elbow((line, theme.DIM)))
+        self._memory_denials = 0
 
     def _on_gate(self, event: dict) -> None:
         result = str(event.get("result", ""))
@@ -319,11 +369,12 @@ class LiveRenderer:
     def _on_run_end(self, event: dict) -> None:
         self._stop_spinner()
         self._stretch = None
+        self._flush_memory_denials()
         self._console.print(run_end_line(event))
 
     def _print_redo(self, redo: Any) -> None:
         for item in redo or ():
-            self._console.print(_elbow((_first_line(item), DIM)))
+            self._console.print(_elbow((_first_line(item), theme.DIM)))
 
     # active agent and spinner
 
@@ -361,18 +412,20 @@ class LiveRenderer:
 
     def _spinner_text(self) -> Text:
         stretch = self._stretch
-        if stretch is None:
-            return Text("")
         now = self._clock()
         frame = SPINNER_FRAMES[int(now * _SPINNER_FPS) % len(SPINNER_FRAMES)]
+        if self._note is not None:
+            return Text.assemble((f"{frame} ", theme.ACCENT), (self._note, theme.ACCENT))
+        if stretch is None:
+            return Text("")
         quiet = now - (stretch.last_seen or stretch.started)
         if quiet >= STALL_SECONDS:
             return _stalled_text(frame, stretch, quiet)
         stats = _spinner_stats(stretch, now - stretch.started)
         return Text.assemble(
-            (f"{frame} ", ACCENT),
-            (f"{stretch.label} · {stretch.activity}…", ACCENT),
-            (f" ({stats})", DIM),
+            (f"{frame} ", theme.ACCENT),
+            (f"{stretch.label} · {stretch.activity}…", theme.ACCENT),
+            (f" ({stats})", theme.DIM),
         )
 
 
@@ -382,9 +435,9 @@ STALL_SECONDS = 90
 
 def _stalled_text(frame: str, stretch: _Stretch, quiet: float) -> Text:
     return Text.assemble(
-        (f"{frame} ", WARN),
-        (f"{stretch.label} · no response for {format_elapsed(quiet)}", WARN),
-        (" · ctrl-c pauses the run", DIM),
+        (f"{frame} ", theme.WARN),
+        (f"{stretch.label} · no response for {format_elapsed(quiet)}", theme.WARN),
+        (" · ctrl-c pauses the run", theme.DIM),
     )
 
 
@@ -399,7 +452,7 @@ def _spinner_stats(stretch: _Stretch, elapsed: float) -> str:
 
 # --- gate panel -------------------------------------------------------------
 
-_MARKDOWN_STARTS = ("## Agent Brief", "## Review")
+_MARKDOWN_STARTS = ("## Agent Brief", "## Review", "**Category:**")
 _PR_PREFIX = re.compile(r"^PR \d+\n\n")
 _STATUS_LINE = re.compile(r"^(\?\?| [MAD]|[MAD] |[MAD]{2}) ")
 _DIFF_HEADERS = ("diff --git", "+++", "---", "@@")
@@ -413,18 +466,19 @@ def _is_markdown(detail: str) -> bool:
     return _PR_PREFIX.sub("", detail, count=1).startswith(_MARKDOWN_STARTS)
 
 
-_LINE_RULES: tuple[tuple[Callable[[str], bool], str], ...] = (
-    (lambda line: line.startswith(_DIFF_HEADERS), f"bold {DIM}"),
-    (lambda line: line.startswith("+"), OK),
-    (lambda line: line.startswith("-"), ERROR),
-    (lambda line: line.startswith("## "), f"bold {ACCENT}"),
-    (lambda line: "FAILED" in line or "Error" in line, ERROR),
-    (lambda line: _STATUS_LINE.match(line) is not None, WARN),
-)
+def _line_rules() -> tuple[tuple[Callable[[str], bool], str], ...]:
+    return (
+        (lambda line: line.startswith(_DIFF_HEADERS), f"bold {theme.DIM}"),
+        (lambda line: line.startswith("+"), theme.OK),
+        (lambda line: line.startswith("-"), theme.ERROR),
+        (lambda line: line.startswith("## "), f"bold {theme.ACCENT}"),
+        (lambda line: "FAILED" in line or "Error" in line, theme.ERROR),
+        (lambda line: _STATUS_LINE.match(line) is not None, theme.WARN),
+    )
 
 
 def _line_style(line: str) -> str:
-    return next((style for matches, style in _LINE_RULES if matches(line)), "")
+    return next((style for matches, style in _line_rules() if matches(line)), "")
 
 
 def style_detail(lines: list[str]) -> Text:
@@ -445,31 +499,50 @@ def _gate_body(detail: str) -> RenderableType:
         body = style_detail(shown)
     if hidden <= 0:
         return body
-    return Group(body, Text(f"… {hidden} more lines", style=DIM))
+    return Group(body, Text(f"… {hidden} more lines", style=theme.DIM))
 
 
 # Rich draws markdown headings underlined, like links; in a gate panel they
 # are section labels, so they take the palette instead.
-_GATE_MARKDOWN = Theme({
-    "markdown.h1": f"bold {ACCENT}",
-    "markdown.h2": f"bold {ACCENT}",
-    "markdown.h3": "bold",
-    "markdown.code": BRAND,
-})
+def _gate_markdown() -> Theme:
+    return Theme(
+        {
+            "markdown.h1": f"bold {theme.ACCENT}",
+            "markdown.h2": f"bold {theme.ACCENT}",
+            "markdown.h3": "bold",
+            "markdown.code": theme.BRAND,
+        }
+    )
+
+
+GATE_PAUSE_HINT = "Ctrl-C pauses · resume later, or abandon at the resume prompt"
+
+
+def gate_notes(effect: str = "") -> list[str]:
+    """The lines under a gate: what ``ok`` does on GitHub, then how to pause."""
+    return [effect, GATE_PAUSE_HINT] if effect else [GATE_PAUSE_HINT]
 
 
 def render_gate(
-    console: Console, *, gate: str, question: str, detail: str, diff: str = ""
+    console: Console,
+    *,
+    gate: str,
+    question: str,
+    detail: str,
+    diff: str = "",
+    effect: str = "",
 ) -> None:
     """Print a human gate as a rounded panel holding `detail`, then `diff`
-    file by file (see `diffview`).
+    file by file (see `diffview`), then the dim notes of `gate_notes`.
 
     `question` is not printed: the option selector shows it.
     """
-    with console.use_theme(_GATE_MARKDOWN):
+    with console.use_theme(_gate_markdown()):
         _print_gate_panel(console, gate, detail)
     if diff.strip():
         console.print(render_diff(diff))
+    for note in gate_notes(effect):
+        console.print(Text(note, style=theme.DIM))
 
 
 def _print_gate_panel(console: Console, gate: str, detail: str) -> None:
@@ -477,8 +550,8 @@ def _print_gate_panel(console: Console, gate: str, detail: str) -> None:
         Panel(
             _gate_body(detail),
             box=ROUNDED,
-            border_style=BORDER,
-            title=Text(_gate_title(gate), style=ACCENT),
+            border_style=theme.BORDER,
+            title=Text(_gate_title(gate), style=theme.ACCENT),
             title_align="left",
             padding=(0, 1),
         )

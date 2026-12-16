@@ -1,3 +1,4 @@
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -10,14 +11,16 @@ from langchain.chat_models import init_chat_model
 from k0ntrol import __version__
 from k0ntrol.frontends.ask import answer_ask
 from k0ntrol.config import ConfigError, load_config
-from k0ntrol.events import cost_parts, render_event
+from k0ntrol.events import clip, cost_parts, render_event
 from k0ntrol.frontends.banner import render_banner
 from k0ntrol.frontends.klog import Klog
-from k0ntrol.frontends.render import format_elapsed
+from k0ntrol.frontends.render import format_elapsed, gate_notes
+from k0ntrol.providers import agent_detail
 from k0ntrol.memory.reflect import (
     Reflector,
-    apply_mem_decision,
+    decide_mem_group,
     list_pending_mem_proposals,
+    mem_group_question,
     offer_mem_proposals,
 )
 from k0ntrol.workflow import Outcome, Pending, RunRefused, Unfinished
@@ -82,7 +85,7 @@ def run_session(
             echo_input=echo_input,
             root=root,
             front=front,
-            commands=_commands(ui, show, config, root, klog or Klog().open),
+            commands=_commands(ui, show, config, root, klog or Klog().open, init),
             ask=lambda question: _run_ask(
                 question,
                 chat=chat,
@@ -134,7 +137,7 @@ class _Front:
     """How the session asks the human: gates, resume, y/n, outcomes."""
 
     answer_gate: Callable[[Pending], str]
-    confirm_resume: Callable[[Unfinished], str | None]
+    confirm_resume: Callable[[Unfinished, str], str | None]
     offer_mem: Callable[[Path], None]
     report_outcome: Callable[[Outcome], None]
 
@@ -146,17 +149,17 @@ def _plain_front(read_line: Callable[[], str], show: Callable[[str], None]) -> _
 
     return _Front(
         answer_gate=answer_gate,
-        confirm_resume=lambda unfinished: _ask_resume(unfinished, read_line, show),
+        confirm_resume=lambda unfinished, work: _ask_resume(unfinished, work, read_line, show),
         offer_mem=lambda root: offer_mem_proposals(root, read_line, show),
         report_outcome=lambda result: show(_outcome_text(result)),
     )
 
 
 def _ui_front(ui, show: Callable[[str], None], transcript: Path) -> _Front:
-    def confirm_resume(unfinished: Unfinished) -> str:
-        question = f"resume run {unfinished.run} at {unfinished.node}?"
+    def confirm_resume(unfinished: Unfinished, work: str) -> str:
+        question = _resume_question(work, unfinished)
         _append_transcript(transcript, question)
-        return ui.confirm(question)
+        return ui.confirm(question, list(RESUME_ANSWERS))
 
     return _Front(
         answer_gate=ui.gate,
@@ -166,11 +169,21 @@ def _ui_front(ui, show: Callable[[str], None], transcript: Path) -> _Front:
     )
 
 
+MEM_GROUP_ANSWERS = [("all", "Approve all"), ("none", "Reject all"), ("some", "Pick some")]
+
+
 def _offer_mem_with_ui(ui, root: Path) -> None:
-    """Reflect's Mem.md proposals as yes/no pickers, one per proposal."""
-    for item in list_pending_mem_proposals(root):
-        approved = ui.confirm(f"Add to Mem.md: {item['body']}") == "y"
-        apply_mem_decision(root, int(str(item["id"])), approved)
+    """Reflect's Mem.md proposals as one group picker: all, none or pick some."""
+    items = list_pending_mem_proposals(root)
+    if not items:
+        return
+    answer = "some" if len(items) == 1 else ui.confirm(
+        mem_group_question(items), MEM_GROUP_ANSWERS
+    )
+    decide_mem_group(
+        root, items, answer,
+        lambda item: ui.confirm(f"Add to Mem.md: {item['body']}") == "y",
+    )
 
 
 def _reflect_writer(ui, show: Callable[[str], None], transcript: Path) -> Callable[[str], None]:
@@ -196,12 +209,20 @@ def _closing(ui) -> None:
 
 
 def _commands(
-    ui, show: Callable[[str], None], config: dict, root: Path, klog: Callable[[Path], str]
+    ui,
+    show: Callable[[str], None],
+    config: dict,
+    root: Path,
+    klog: Callable[[Path], str],
+    init: Callable = init_chat_model,
 ) -> dict:
     """The slash commands besides the run commands, /ask and /quit."""
     help_ = ui.help if ui is not None else lambda: show(_HELP)
-    rows = lambda: _status_rows(config, root)  # noqa: E731
-    status = (lambda: ui.status(rows())) if ui is not None else (lambda: _show_rows(show, rows()))
+
+    def status() -> None:
+        rows = _status_rows(config, root, init)
+        ui.status(rows) if ui is not None else _show_rows(show, rows)
+
     commands = {"/help": help_, "?": help_, "/status": status}
     commands["/klog"] = lambda: _show_klog(show, klog, root)
     if ui is not None:
@@ -238,19 +259,13 @@ _HELP = (
 )
 
 
-def _status_rows(config: dict, root: Path) -> list[tuple[str, str]]:
+def _status_rows(config: dict, root: Path, init: Callable) -> list[tuple[str, str]]:
     rows = [("cwd", str(root)), ("vcs", str(config.get("vcs") or "github"))]
     rows.append(("tracker", str(config.get("tracker") or "none")))
     rows.append(("test_cmd", str(config.get("test_cmd", ""))))
     for kind in ("agents", "helpers"):
-        rows += [(name, _model_text(entry)) for name, entry in (config.get(kind) or {}).items()]
+        rows += [(name, agent_detail(config, entry, init, os.environ)) for name, entry in (config.get(kind) or {}).items()]
     return rows
-
-
-def _model_text(entry: dict) -> str:
-    """``provider/model``, with ``· effort`` when one is set."""
-    effort = f" · {entry['effort']}" if entry.get("effort") else ""
-    return f"{entry.get('provider')}/{entry.get('model')}{effort}"
 
 
 def _show_rows(show: Callable[[str], None], rows: list[tuple[str, str]]) -> None:
@@ -443,7 +458,7 @@ def _start_or_resume(
     )
     if not isinstance(result, Unfinished):
         return result
-    answer = front.confirm_resume(result)
+    answer = front.confirm_resume(result, _work_label(kind, task))
     if answer == "y":
         resumed = _try_resume(
             result, None, show=show, root=root, config=config, resume=resume,
@@ -481,14 +496,86 @@ def _try_abandon(
     return True
 
 
+RESUME_ANSWERS = (
+    ("y", "continue from there"),
+    ("n", "abandon: drop this run's checkpoint; your files stay as they are"),
+)
+_WORK_MAX = 60
+
+
+def _work_label(kind: str, task: str) -> str:
+    """``/implement #42``: the run's kind and work item, a long task cut."""
+    return f"/{kind} {clip(task, _WORK_MAX)}".strip()
+
+
+# What was happening at each workflow step, from the user's point of view.
+STEP_PHRASES = {
+    "planner": "planning",
+    "round_gate": "waiting for your answers",
+    "question_limit": "stopped at the question limit",
+    "limit_hit": "stopped at the retry limit",
+    "spec": "writing the spec",
+    "spec_gate": "waiting for your review of the spec",
+    "tickets": "splitting the work into tickets",
+    "ticket_gate": "waiting for your review of the tickets",
+    "publish_map": "publishing the map",
+    "publish_decisions": "publishing the decisions",
+    "publish_spec": "publishing the spec",
+    "publish_tickets": "publishing the tickets",
+    "map_gate": "waiting for your review of the map",
+    "pick_decision": "choosing the next decision",
+    "researcher": "researching",
+    "comment_findings": "posting the findings",
+    "decision_planner": "drafting the decision",
+    "decision_gate": "waiting for your decision",
+    "record_decision": "recording the decision",
+    "outcome": "drafting the outcome",
+    "outcome_gate": "waiting for your review of the outcome",
+    "apply": "applying the changes",
+    "seam": "choosing where to test",
+    "seam_gate": "waiting for you to confirm where to test",
+    "branch_setup": "setting up the branch",
+    "implementer": "writing the code",
+    "validator": "running the tests",
+    "publish": "opening the pull request",
+    "ci_gate": "checking the CI changes before pushing",
+    "ci_comment": "posting a note about the CI changes",
+    "ci_reject_comment": "posting a note that the CI changes were declined",
+    "push": "pushing the branch",
+    "conventions_review": "checking the code against the repo's conventions",
+    "post_conventions": "posting the conventions review",
+    "contract_review": "checking the code against the ticket",
+    "post_contract": "posting the ticket check",
+    "review_gate": "waiting for your review",
+    "review_comment": "posting your review notes",
+    "mark_ready": "marking the pull request ready",
+    "plan_feedback": "passing your feedback to the plan",
+    "diff_gate": "waiting for you to review the changes",
+    "recovery_gate": "waiting for you to choose how to recover",
+}
+
+
+def _resume_question(work: str, unfinished: Unfinished) -> str:
+    node = unfinished.node
+    step = STEP_PHRASES.get(node, node.replace("_", " "))
+    return f"resume {work} where it stopped: {step}?"
+
+
+def _show_resume(work: str, unfinished: Unfinished, show: Callable[[str], None]) -> None:
+    show(f"{_resume_question(work, unfinished)} [y/n]")
+    for key, meaning in RESUME_ANSWERS:
+        show(f"  {key}  {meaning}")
+
+
 def _ask_resume(
     unfinished: Unfinished,
+    work: str,
     read_line: Callable[[], str],
     show: Callable[[str], None],
 ) -> str | None:
-    """``resume run <id> at <node>? [y/n]`` until a y or n; None on EOF."""
+    """The resume question and its two answers until a y or n; None on EOF."""
     while True:
-        show(f"resume run {unfinished.run} at {unfinished.node}? [y/n]")
+        _show_resume(work, unfinished, show)
         answer = _paused_on_interrupt(read_line, show, unfinished)
         if answer is None or answer.lower() in ("y", "n"):
             return answer and answer.lower()
@@ -541,7 +628,7 @@ def _try_resume(
 
 
 def _show_pending(pending: Pending, show: Callable[[str], None]) -> None:
-    for part in (pending.detail, pending.diff):
+    for part in (pending.detail, pending.diff, *gate_notes(pending.effect)):
         if part:
             show(part)
     if not pending.answers:
@@ -576,15 +663,18 @@ def _show_refusal(error: RunRefused, show: Callable[[str], None]) -> None:
 
 
 def _outcome_text(result: Outcome) -> str:
-    """``done in 4m 12s · implementer ×2 · validator red ×1 · 37 model
-    calls`` — the run's one-line cost (#150); a run the broken log ended
-    (no ``ms``) keeps the bare ``run done``."""
+    """``done in 4m 12s · implementer ×2 · … · k0/3-x · <PR URL>`` — the
+    run's one-line cost (#150) and, when it has them, its branch and PR
+    link, then each issue ``/plan`` published (#228). A run the broken log
+    ended (no ``ms``) keeps the bare ``run done``."""
     where = _reason_at(result.reason, result.node)
     if result.ms is None:
         return f"run {result.outcome}{where}"
     cost = cost_parts(result.agent_runs, result.validator_reds, result.model_calls)
-    tail = " · " + " · ".join(cost) if cost else ""
-    return f"{result.outcome} in {format_elapsed(result.ms / 1000)}{where}{tail}"
+    links = [part for part in (result.branch, result.change_url) if part]
+    tail = "".join(" · " + part for part in [*cost, *links])
+    head = f"{result.outcome} in {format_elapsed(result.ms / 1000)}{where}{tail}"
+    return "\n".join([head, *(f"  #{ref} {url}" for ref, url in result.published)])
 
 
 def _reason_at(reason: str | None, node: str | None) -> str:

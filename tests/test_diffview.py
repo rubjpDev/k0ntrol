@@ -143,3 +143,13 @@ def test_a_panel_title_path_does_not_take_the_border_colour() -> None:
 
     title = diffview._file_panel(parse_diff(CHANGE)[0]).title
     assert "default" in str(title.spans[0].style)
+
+
+def test_a_narrow_terminal_gets_a_unified_diff_and_a_wide_one_side_by_side() -> None:
+    narrow = rendered(CHANGE, width=100)
+    wide = rendered(CHANGE, width=120)
+
+    old, new = row_with(narrow, "return 41"), row_with(narrow, "return 42")
+    assert old != new  # one line per change: old above new
+    assert not re.search(r"return 41 .*│ +2 \+ +return 42", old)
+    assert re.search(r"2 - +return 41 .*│ +2 \+ +return 42", row_with(wide, "return 41"))
