@@ -10,6 +10,7 @@ again from ``/config``.
 import getpass
 import os
 import re
+import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -103,9 +104,27 @@ def _pytest_command(root: Path) -> str | None:
 
 def _names_pytest(path: Path) -> bool:
     try:
-        return "pytest" in path.read_text(encoding="utf-8")
-    except OSError:
+        text = path.read_text(encoding="utf-8")
+        if path.name == "uv.lock":
+            return re.search(r'^name = "pytest"$', text, re.MULTILINE) is not None
+        return _declares_pytest(tomllib.loads(text))
+    except (OSError, tomllib.TOMLDecodeError):
         return False
+
+
+def _declares_pytest(data: dict) -> bool:
+    project = data.get("project", {})
+    groups = [
+        project.get("dependencies", []),
+        *project.get("optional-dependencies", {}).values(),
+        *data.get("dependency-groups", {}).values(),
+    ]
+    return any(_requirement_name(item) == "pytest" for group in groups for item in group)
+
+
+def _requirement_name(item: object) -> str:
+    match = re.match(r"[A-Za-z0-9._-]+", item) if isinstance(item, str) else None
+    return match.group(0).lower().replace("_", "-") if match else ""
 
 
 def detect_vcs(root: Path) -> str | None:

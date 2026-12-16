@@ -275,7 +275,7 @@ def _status_rows(config: dict, root: Path, init: Callable) -> list[tuple[str, st
     rows.append(("tracker", str(config.get("tracker") or "none")))
     rows.append(("test_cmd", str(config.get("test_cmd", ""))))
     for kind in ("agents", "helpers"):
-        rows += [(n, agent_detail(config, e, init, os.environ)) for n, e in (config.get(kind) or {}).items()]
+        rows += [(name, agent_detail(config, entry, init, os.environ)) for name, entry in (config.get(kind) or {}).items()]
     return rows
 
 
