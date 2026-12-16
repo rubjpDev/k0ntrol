@@ -108,7 +108,7 @@ def test_suggest_test_command_without_a_marker(tmp_path):
 def test_project_setup_writes_the_answers(tmp_path):
     root = tmp_path / "shop"
     root.mkdir()
-    (root / "uv.lock").write_text("pytest")
+    (root / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
     console = make_console()
 
     path = run_project_setup(root, make_prompt(console, "1", "1", "1", "1"), console)
@@ -709,3 +709,24 @@ def test_the_background_answer_is_saved_beside_the_models(tmp_path):
     assert config["ui"] == {"theme": "light"}
     assert config["agents"]
     assert load_config(tmp_path, home_dir=home)["ui"]["theme"] == "light"
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [
+        '[project]\ndependencies = ["pytest-cov"]\n',
+        "[tool.pytest.ini_options]\naddopts = '-q'\n",
+        '[project]\ndependencies = ["pytest-cov"]\n[tool.pytest.ini_options]\n',
+        "[project\n",
+    ],
+)
+def test_only_a_declared_pytest_requirement_counts(tmp_path, pyproject):
+    (tmp_path / "pyproject.toml").write_text(pyproject)
+
+    assert suggest_test_command(tmp_path) is None
+
+
+def test_a_lockfile_package_other_than_pytest_does_not_count(tmp_path):
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest-cov"\n')
+
+    assert suggest_test_command(tmp_path) is None

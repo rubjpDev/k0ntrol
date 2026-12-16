@@ -174,7 +174,7 @@ def test_config_command_reruns_the_project_setup_and_reloads(tmp_path, monkeypat
     import subprocess
 
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
-    (tmp_path / "uv.lock").write_text("pytest")
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pytest"\n')
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     ui, console = terminal(["/config", "2", "1", "1", "1", "1", "/quit"])
     config = {"agents": {}}

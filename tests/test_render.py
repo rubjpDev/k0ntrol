@@ -672,3 +672,14 @@ def test_a_gate_says_how_to_pause_and_what_ok_does_on_github() -> None:
 
 def test_a_gate_without_a_github_effect_still_shows_the_pause_hint() -> None:
     assert "Ctrl-C pauses" in gate_output("review", "x")
+
+
+def test_k0_mem_denials_do_not_print_at_a_waiting_gate(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer(tool("read_file", path=".k0-mem/Mem.md", ok=False, denied="path_guard"))
+    renderer({"kind": "gate", "gate": "plan_approval", "result": "waiting"})
+    renderer(tool("read_file", path=".k0-mem/Mem.md", ok=False, denied="path_guard"))
+    renderer({"kind": "run_end", "outcome": "done", "ms": 1})
+    denials = [line for line in lines_of(console) if "off limits" in line]
+    assert denials == ["  ⎿  .k0-mem is off limits to agents · 2 denied"]

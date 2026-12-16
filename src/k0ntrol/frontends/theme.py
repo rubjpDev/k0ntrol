@@ -43,10 +43,13 @@ PALETTES: dict[str, dict[str, str]] = {
         "chip": "#4B5563",
     },
 }
-# The logo's left-to-right colour ramp, as RGB channels.
+def _rgb(hex_colour: str) -> tuple[int, int, int]:
+    return int(hex_colour[1:3], 16), int(hex_colour[3:5], 16), int(hex_colour[5:7], 16)
+
+
+# The logo's left-to-right colour ramp (brand to accent), as RGB channels.
 GRADIENTS = {
-    "dark": ((94, 234, 212), (167, 139, 250)),
-    "light": ((15, 118, 110), (109, 40, 217)),
+    name: (_rgb(palette["brand"]), _rgb(palette["accent"])) for name, palette in PALETTES.items()
 }
 _LIGHT_BACKGROUNDS = ("7", "15")  # COLORFGBG background indices of a light terminal
 
