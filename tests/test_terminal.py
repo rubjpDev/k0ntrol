@@ -460,7 +460,7 @@ def test_the_resume_prompt_names_the_work_and_the_step_not_the_run_id(tmp_path):
     )
 
     ((question, options),) = asked
-    assert question == "resume /implement #7 at the review gate?"
+    assert question == "resume /implement #7 where it stopped: waiting for your review?"
     assert options == [
         ("y", "continue from there"),
         ("n", "abandon: drop this run's checkpoint; your files stay as they are"),
