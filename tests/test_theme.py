@@ -1,3 +1,4 @@
+import dataclasses
 import re
 import subprocess
 import sys
@@ -118,3 +119,11 @@ def test_applying_a_theme_changes_what_the_next_render_emits(restore_theme):
     assert theme.ACTIVE == "light"
     assert theme.DIM == theme.PALETTES["light"]["dim"]
     assert theme.GRADIENT_START == theme.GRADIENTS["light"][0]
+
+
+def test_every_palette_field_is_a_module_name_apply_sets():
+    names = {f.name for f in dataclasses.fields(theme.Palette)}
+    assert set(theme.PALETTES["dark"]) == set(theme.PALETTES["light"]) == names
+    for name in ("dark", "light"):
+        theme.apply(name)
+        assert all(getattr(theme, n.upper()) == theme.PALETTES[name][n] for n in names)
