@@ -64,7 +64,7 @@ TRACKER_BADGES: dict[str, Badge] = {
 }
 
 VCS_BADGES: dict[str, Badge] = {
-    "github": _badge("GitHub", "code", {"w": theme.WHITE},
+    "github": _badge("GitHub", "code", {"w": "white"},
                      ".w.....w.",
                      ".ww...ww.",
                      ".wwwwwww.",
@@ -112,7 +112,7 @@ LLM_BADGES: dict[str, Badge] = {
                       ".oo...oo.",
                       "...ooo..o",
                       ".......oo"),
-    "ollama": _badge("Ollama", "models", {"w": theme.WHITE},
+    "ollama": _badge("Ollama", "models", {"w": "white"},
                      "..w...w..",
                      "..w...w..",
                      "..wwwww..",
@@ -130,7 +130,7 @@ LLM_BADGES: dict[str, Badge] = {
                        ".........",
                        "..lllll..",
                        "........."),
-    "openai": _badge("OpenAI", "models", {"w": theme.WHITE},
+    "openai": _badge("OpenAI", "models", {"w": "white"},
                      "...www...",
                      ".ww...ww.",
                      "w..www..w",
@@ -185,12 +185,12 @@ def service_badges(*, tracker: str | None, vcs: str | None, provider: str | None
 def half_block(top: str, bottom: str, colors: dict[str, str]) -> tuple[str, str]:
     """One text cell holding two pixels: the character and its style."""
     if top == bottom:
-        return (" ", "") if top == "." else ("█", colors[top])
+        return (" ", "") if top == "." else ("█", theme.colour(colors[top]))
     if bottom == ".":
-        return "▀", colors[top]
+        return "▀", theme.colour(colors[top])
     if top == ".":
-        return "▄", colors[bottom]
-    return "▀", f"{colors[top]} on {colors[bottom]}"
+        return "▄", theme.colour(colors[bottom])
+    return "▀", f"{theme.colour(colors[top])} on {theme.colour(colors[bottom])}"
 
 
 def _width(badge: Badge) -> int:

@@ -127,3 +127,37 @@ def test_every_palette_field_is_a_module_name_apply_sets():
     for name in ("dark", "light"):
         theme.apply(name)
         assert all(getattr(theme, n.upper()) == theme.PALETTES[name][n] for n in names)
+
+
+def test_applying_a_theme_updates_gate_detail_line_styles(restore_theme):
+    from k0ntrol.frontends.render import style_detail
+
+    sample = ["diff --git a/x b/x", "+added", "-removed", "## Heading", " M dirty.py"]
+    theme.apply("dark")
+    dark_styles = [span.style for span in style_detail(sample).spans]
+    theme.apply("light")
+    light_styles = [span.style for span in style_detail(sample).spans]
+
+    assert dark_styles != light_styles
+    assert theme.PALETTES["light"]["ok"] in light_styles
+    assert theme.PALETTES["light"]["error"] in light_styles
+    assert f"bold {theme.PALETTES['light']['accent']}" in light_styles
+    assert theme.PALETTES["light"]["warn"] in light_styles
+    assert f"bold {theme.PALETTES['light']['dim']}" in light_styles
+
+
+def test_applying_a_theme_updates_monochrome_badge_icons(restore_theme):
+    from k0ntrol.frontends.badges import badge_block, service_badges
+
+    def icon_styles(vcs: str | None, provider: str | None) -> set[str]:
+        rows = badge_block(service_badges(tracker=None, vcs=vcs, provider=provider))
+        return {str(span.style) for row in rows[:4] for span in row.spans if span.style}
+
+    for vcs, provider in (("github", None), (None, "ollama"), (None, "openai")):
+        theme.apply("dark")
+        dark = icon_styles(vcs, provider)
+        theme.apply("light")
+        light = icon_styles(vcs, provider)
+        assert any(theme.PALETTES["dark"]["white"] in s for s in dark)
+        assert any(theme.PALETTES["light"]["white"] in s for s in light)
+        assert not any(theme.PALETTES["dark"]["white"] in s for s in light)

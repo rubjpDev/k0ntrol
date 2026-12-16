@@ -466,18 +466,19 @@ def _is_markdown(detail: str) -> bool:
     return _PR_PREFIX.sub("", detail, count=1).startswith(_MARKDOWN_STARTS)
 
 
-_LINE_RULES: tuple[tuple[Callable[[str], bool], str], ...] = (
-    (lambda line: line.startswith(_DIFF_HEADERS), f"bold {theme.DIM}"),
-    (lambda line: line.startswith("+"), theme.OK),
-    (lambda line: line.startswith("-"), theme.ERROR),
-    (lambda line: line.startswith("## "), f"bold {theme.ACCENT}"),
-    (lambda line: "FAILED" in line or "Error" in line, theme.ERROR),
-    (lambda line: _STATUS_LINE.match(line) is not None, theme.WARN),
-)
+def _line_rules() -> tuple[tuple[Callable[[str], bool], str], ...]:
+    return (
+        (lambda line: line.startswith(_DIFF_HEADERS), f"bold {theme.DIM}"),
+        (lambda line: line.startswith("+"), theme.OK),
+        (lambda line: line.startswith("-"), theme.ERROR),
+        (lambda line: line.startswith("## "), f"bold {theme.ACCENT}"),
+        (lambda line: "FAILED" in line or "Error" in line, theme.ERROR),
+        (lambda line: _STATUS_LINE.match(line) is not None, theme.WARN),
+    )
 
 
 def _line_style(line: str) -> str:
-    return next((style for matches, style in _LINE_RULES if matches(line)), "")
+    return next((style for matches, style in _line_rules() if matches(line)), "")
 
 
 def style_detail(lines: list[str]) -> Text:
