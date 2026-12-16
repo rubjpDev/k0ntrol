@@ -122,25 +122,37 @@ def offer_mem_proposals(
     Two or more come as one group: approve all, reject all or pick some."""
     items = list_pending_mem_proposals(root)
     answer = _read_group(items, read_line, write) if len(items) > 1 else "some"
-    if answer == "some":
-        _decide_each(root, items, read_line, write)
-    else:
-        for item in items:
-            apply_mem_decision(root, int(str(item["id"])), answer == "all")
+    decide_mem_group(
+        root, items, answer, lambda item: _ask_one(item, read_line, write)
+    )
 
 
-def _decide_each(
-    root: Path, items: list[dict], read_line: Callable[[], str], write: Callable[[str], None],
+def decide_mem_group(
+    root: Path, items: list[dict], answer: str, ask_one: Callable[[dict], bool]
 ) -> None:
+    """Apply the group answer: ``all`` approves, ``none`` rejects, ``some``
+    asks ``ask_one`` per proposal. Both frontends share this decision."""
     for item in items:
-        write(f"Mem.md += {item['body']}? y/n")
-        apply_mem_decision(root, int(str(item["id"])), _read_yn(read_line, write) == "y")
+        approved = ask_one(item) if answer == "some" else answer == "all"
+        apply_mem_decision(root, int(str(item["id"])), approved)
+
+
+def _ask_one(
+    item: dict, read_line: Callable[[], str], write: Callable[[str], None]
+) -> bool:
+    write(f"Mem.md += {item['body']}? y/n")
+    return _read_yn(read_line, write) == "y"
+
+
+def mem_group_question(items: list[dict]) -> str:
+    lines = [f"Add to Mem.md ({len(items)} proposals):"]
+    return "\n".join(lines + [f"  - {item['body']}" for item in items])
 
 
 def _read_group(
     items: list[dict], read_line: Callable[[], str], write: Callable[[str], None],
 ) -> str:
-    write("\n".join([f"Add to Mem.md ({len(items)} proposals):"] + [f"  - {i['body']}" for i in items]))
+    write(mem_group_question(items))
     while True:
         write("all, none or some")
         answer = read_line().strip().lower()
