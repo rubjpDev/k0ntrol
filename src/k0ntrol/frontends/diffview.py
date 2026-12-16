@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from itertools import groupby, zip_longest
 
 from rich.box import ROUNDED
-from rich.console import Group, RenderableType
+from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderResult
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -18,6 +18,7 @@ from rich.text import Text
 from k0ntrol.frontends.theme import BORDER, DIM, ERROR, OK
 
 _DIFF_MAX_LINES = 400
+SIDE_BY_SIDE_MIN_WIDTH = 120  # narrower than this, two columns wrap long lines
 _HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _FILE_START = re.compile(r"(?m)^(?=diff --git )")
 _PATH_PREFIXES = ("+++ b/", "--- a/")  # both six characters long
@@ -136,7 +137,27 @@ def _file_panel(file: FileDiff) -> Panel:
 def _file_body(file: FileDiff) -> RenderableType:
     if not file.lines:
         return Text("no text changes", style=DIM)
-    return _one_column(file) if file.one_sided else _two_columns(file)
+    if file.one_sided:
+        return _one_column(file)
+    return _Adaptive(_unified(file), _two_columns(file))
+
+
+class _Adaptive:
+    """``narrow`` below ``SIDE_BY_SIDE_MIN_WIDTH`` columns, else ``wide``."""
+
+    def __init__(self, narrow: RenderableType, wide: RenderableType) -> None:
+        self._narrow, self._wide = narrow, wide
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        wide = console.width >= SIDE_BY_SIDE_MIN_WIDTH
+        yield self._wide if wide else self._narrow
+
+
+def _unified(file: FileDiff) -> Table:
+    grid = _grid(columns=1)
+    for line in file.lines:
+        grid.add_row(*_cell(line, "old" if line.new is None else "new"))
+    return grid
 
 
 def _one_column(file: FileDiff) -> Table:

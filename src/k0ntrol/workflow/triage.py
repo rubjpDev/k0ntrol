@@ -131,6 +131,7 @@ def make_outcome_gate(ctx: RunContext) -> Callable[[dict], dict]:
                 "question": "apply this triage outcome?",
                 "answers": ["ok", "redo"],
                 "detail": render_outcome(state.get("triage_outcome")),
+                "effect": f"Apply: labels and comments on #{state['item_ref']}",
             }
         )
         word, _, feedback = str(decision).strip().partition(" ")

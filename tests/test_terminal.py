@@ -391,7 +391,7 @@ def test_each_gate_shows_its_own_options(gate, answers, labels):
 
 @pytest.mark.parametrize(
     ("gate", "label"),
-    [("round", "your answers, e.g. 1 yes, 2 no: use Postgres"),
+    [("round", "ok accepts every recommendation, or answer as 1 <answer>, 2 <answer>"),
      ("decision", "#7: which queue? — type the decision")],
 )
 def test_a_free_text_gate_asks_for_a_line_instead_of_a_picker(gate, label):
@@ -440,3 +440,26 @@ def test_no_color_turns_every_colour_off_on_a_real_terminal(monkeypatch):
     console.print(Text("x", style="red"))
     assert console.color_system is None
     assert "\x1b[" not in out.getvalue()
+
+
+def test_the_resume_prompt_names_the_work_and_the_step_not_the_run_id(tmp_path):
+    from k0ntrol.workflow import Unfinished
+
+    ui, console = terminal(["/implement #7", "y", "/quit"])
+    asked = []
+    ask = ui.confirm
+    ui.confirm = lambda question, options=None: asked.append((question, options)) or ask(question, options)
+    unfinished = Unfinished(run="r1", node="review_gate")
+
+    run_session(
+        lambda: "unused", print, root=tmp_path, config={"agents": {}},
+        start=lambda *a, **k: unfinished, resume=lambda *a, **k: None, ui=ui,
+    )
+
+    ((question, options),) = asked
+    assert question == "resume /implement #7 at the review gate?"
+    assert options == [
+        ("y", "continue from there"),
+        ("n", "abandon: drop this run's checkpoint; your files stay as they are"),
+    ]
+    assert "r1" not in console.export_text()

@@ -229,6 +229,7 @@ def test_resume_rebuilds_the_agent_and_may_warn_again(tmp_path):
     )
 
     assert isinstance(gate, Pending) and gate.gate == "spec"
+    assert gate.effect == "Approve: moves on to the tickets; nothing is published to GitHub yet"
     assert len(_warnings(tmp_path)) == 2
     assert OPENAI_WEB_SEARCH not in second.bound_tools
 
@@ -587,6 +588,7 @@ def test_ok_moves_on_to_the_ticket_breakdown_without_publishing(tmp_path):
 
     assert isinstance(gate, Pending) and gate.gate == "ticket"
     assert tracker.calls == [], tracker.calls
+    assert gate.effect == "Approve: publishes the spec and 2 tickets to GitHub"
 
 
 def test_redo_redrafts_the_spec_with_the_feedback(tmp_path):

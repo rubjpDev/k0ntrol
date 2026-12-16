@@ -146,6 +146,7 @@ class Pending:
     answers: tuple[str, ...]
     detail: str = ""
     diff: str = ""  # the change as a git diff, drawn file by file
+    effect: str = ""  # what ``ok`` does on GitHub, when it does anything
 
 
 @dataclass(frozen=True)
@@ -1158,6 +1159,7 @@ def _pending(run_id: str, payload: dict) -> Pending:
         answers=tuple(str(a) for a in payload.get("answers", ())),
         detail=str(payload.get("detail", "")),
         diff=str(payload.get("diff", "")),
+        effect=str(payload.get("effect", "")),
     )
 
 

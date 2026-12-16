@@ -267,6 +267,7 @@ def make_spec_gate(ctx: RunContext) -> Callable[[dict], dict]:
                 "question": "approve this spec?",
                 "answers": ["ok", "redo"],
                 "detail": render_spec(state.get("spec")),
+                "effect": "Approve: moves on to the tickets; nothing is published to GitHub yet",
             }
         )
         word, _, feedback = str(decision).strip().partition(" ")
@@ -447,6 +448,10 @@ def make_ticket_gate(ctx: RunContext) -> Callable[[dict], dict]:
                 "detail": render_tickets(
                     state.get("tickets") or [],
                     state.get("ticket_size", "small"),
+                ),
+                "effect": (
+                    "Approve: publishes the spec and "
+                    f"{len(state.get('tickets') or [])} tickets to GitHub"
                 ),
             }
         )
