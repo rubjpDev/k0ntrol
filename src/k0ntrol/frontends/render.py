@@ -153,14 +153,14 @@ def _as_int(value: Any) -> int:
 # --- one line per event kind ------------------------------------------------
 
 
-def run_start_line(event: dict, width: int | None = None) -> Text:
+def run_start_line(event: dict, width: int) -> Text:
     """``/implement #42 · Title``: the work, never the branch (#228). A
     free-form task shows quoted, cut to ``width``."""
     line = Text.assemble((f"{BULLET} ", ACCENT), f"/{event.get('run_kind', '?')}")
     suffix = " (resumed)" if event.get("resumed") else ""
     shown = " · ".join(_work_parts(event))
     if shown:
-        room = max(10, (width or 80) - len(line.plain) - len(suffix) - 1)
+        room = max(10, width - len(line.plain) - len(suffix) - 1)
         line.append(" " + _fit(shown, room), style=DIM)
     if suffix:
         line.append(suffix, style=DIM)
@@ -175,7 +175,7 @@ def _work_parts(event: dict) -> list[str]:
     elif event.get("title"):
         parts.append(str(event["title"]))
     elif event.get("task") and not ref:
-        parts.append(f'"{_first_line(event["task"], 10_000)}"')
+        parts.append(f'"{_first_line(event["task"], len(str(event["task"])))}"')
     return parts
 
 
@@ -383,7 +383,6 @@ class LiveRenderer:
         gate = str(event.get("gate") or "gate")
         if result == "waiting":
             self._stop_spinner()
-            self._flush_memory_denials()
         elif result in ("pass", "fail"):
             self._console.print(check_line(gate, result))
         else:
