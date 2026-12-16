@@ -837,11 +837,11 @@ def test_mem_single_proposal_keeps_yes_no_picker(tmp_path):
 
 def test_every_graph_node_has_a_plain_resume_phrase(tmp_path):
     from k0ntrol.frontends.session import STEP_PHRASES
-    from k0ntrol.workflow.run import _GRAPH_BUILDERS
+    from k0ntrol.workflow.run import _BUILDERS
     from k0ntrol.workflow.context import RunContext
 
     nodes = set()
-    for kind, build in _GRAPH_BUILDERS.items():
+    for kind, build in _BUILDERS.items():
         ctx = RunContext(root=tmp_path, cfg={"agents": {}}, kind=kind)
         nodes |= set(build(ctx, None).get_graph().nodes) - {"__start__", "__end__"}
 
