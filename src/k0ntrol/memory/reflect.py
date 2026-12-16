@@ -117,10 +117,29 @@ def offer_mem_proposals(
     read_line: Callable[[], str],
     write: Callable[[str], None],
 ) -> None:
-    """Show pending Mem.md proposals at the session prompt, not mid-turn."""
-    for item in list_pending_mem_proposals(root):
-        write(f"Mem.md += {item['body']}? y/n")
-        apply_mem_decision(root, int(str(item["id"])), _read_yn(read_line, write) == "y")
+    """Show pending Mem.md proposals at the session prompt, not mid-turn.
+
+    Two or more come as one group: approve all, reject all or pick some."""
+    items = list_pending_mem_proposals(root)
+    answer = _read_group(items, read_line, write) if len(items) > 1 else "some"
+    if answer == "some":
+        for item in items:
+            write(f"Mem.md += {item['body']}? y/n")
+            apply_mem_decision(root, int(str(item["id"])), _read_yn(read_line, write) == "y")
+    else:
+        for item in items:
+            apply_mem_decision(root, int(str(item["id"])), answer == "all")
+
+
+def _read_group(
+    items: list[dict], read_line: Callable[[], str], write: Callable[[str], None],
+) -> str:
+    write("\n".join([f"Add to Mem.md ({len(items)} proposals):"] + [f"  - {i['body']}" for i in items]))
+    while True:
+        write("all, none or some")
+        answer = read_line().strip().lower()
+        if answer in {"all", "none", "some"}:
+            return answer
 
 
 def apply_mem_decision(root: Path, proposal_id: int, approved: bool) -> None:
