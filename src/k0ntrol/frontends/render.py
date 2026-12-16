@@ -10,7 +10,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from rich.box import ROUNDED
@@ -153,15 +153,53 @@ def _as_int(value: Any) -> int:
 # --- one line per event kind ------------------------------------------------
 
 
-def run_start_line(event: dict) -> Text:
+def run_start_line(event: dict, width: int | None = None) -> Text:
+    """``/implement #42 · Title``: the work, never the branch (#228). A
+    free-form task shows quoted, cut to ``width``."""
     line = Text.assemble((f"{BULLET} ", ACCENT), f"/{event.get('run_kind', '?')}")
-    keys = ("work_item", "question") if event.get("question") else ("work_item", "branch")
-    shown = [str(event[key]) for key in keys if event.get(key)]
+    suffix = " (resumed)" if event.get("resumed") else ""
+    shown = " · ".join(_work_parts(event))
     if shown:
-        line.append(" " + " · ".join(shown), style=DIM)
-    if event.get("resumed"):
-        line.append(" (resumed)", style=DIM)
+        room = max(10, (width or 80) - len(line.plain) - len(suffix) - 1)
+        line.append(" " + _fit(shown, room), style=DIM)
+    if suffix:
+        line.append(suffix, style=DIM)
     return line
+
+
+def _work_parts(event: dict) -> list[str]:
+    ref = str(event["work_item"]).rsplit("#", 1)[-1] if event.get("work_item") else ""
+    parts = [f"#{ref}"] if ref else []
+    if event.get("question"):
+        parts.append(str(event["question"]))
+    elif event.get("title"):
+        parts.append(str(event["title"]))
+    elif event.get("task") and not ref:
+        parts.append(f'"{_first_line(event["task"], 10_000)}"')
+    return parts
+
+
+def _fit(text: str, room: int) -> str:
+    """``text`` cut to ``room`` columns; a quoted task keeps its closing quote."""
+    if len(text) <= room:
+        return text
+    cut = text[: room - 2].rstrip()
+    return cut + ('…"' if text.endswith('"') else "…")
+
+
+def location_line(event: dict) -> Text | None:
+    """The dim line under the header: where the run works (#228)."""
+    parts = []
+    if event.get("branch") and not event.get("question"):
+        parts.append(f"branch {event['branch']}")
+    if event.get("worktree"):
+        parts.append(f"worktree {_tilde(str(event['worktree']))}")
+    return _elbow((" · ".join(parts), DIM)) if parts else None
+
+
+def _tilde(path: str) -> str:
+    home = str(Path.home())
+    return "~" + path[len(home):] if path.startswith(home + "/") else path
 
 
 def header_line(key: str, *, is_agent: bool) -> Text:
@@ -289,7 +327,10 @@ class LiveRenderer:
     def _on_run_start(self, event: dict) -> None:
         self._stop_spinner()
         self._stretch = None
-        self._console.print(run_start_line(event))
+        self._console.print(run_start_line(event, self._console.width))
+        location = location_line(event)
+        if location is not None:
+            self._console.print(location)
 
     def _on_working(self, event: dict) -> None:
         """A model or tool call just started: show who and what, now."""

@@ -99,16 +99,51 @@ def test_tool_label() -> None:
 # --- run lifecycle ---------------------------------------------------------
 
 
-def test_run_start_line(renderer: LiveRenderer, console: Console) -> None:
+def test_run_start_line_names_the_work_not_the_branch(
+    renderer: LiveRenderer, console: Console
+) -> None:
     renderer(
         {
             "kind": "run_start",
-            "run_kind": "full",
-            "work_item": "rubjpDev/k0-scratch#4",
-            "branch": "k0/4-slug",
+            "run_kind": "implement",
+            "work_item": "rubjpDev/k0-scratch#42",
+            "title": "Present Reflect proposals together",
+            "branch": "k0/42-reflect-batch",
+            "worktree": "/tmp/wt/42",
         }
     )
-    assert lines_of(console) == ["⏺ /full rubjpDev/k0-scratch#4 · k0/4-slug"]
+    assert lines_of(console) == [
+        "⏺ /implement #42 · Present Reflect proposals together",
+        "  ⎿  branch k0/42-reflect-batch · worktree /tmp/wt/42",
+    ]
+
+
+def test_run_start_free_form_task_is_quoted_and_cut(console: Console) -> None:
+    LiveRenderer(console, spinner=False)(
+        {"kind": "run_start", "run_kind": "implement", "task": "x" * 500,
+         "branch": "main"}
+    )
+    header, location = lines_of(console)
+    assert header.startswith('⏺ /implement "xxx') and header.endswith('…"')
+    assert len(header) <= console.width
+    assert location == "  ⎿  branch main"
+
+
+def test_run_start_resumed_keeps_work_and_location(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer(
+        {"kind": "run_start", "run_kind": "implement", "resumed": True,
+         "work_item": "o/r#7", "title": "T", "branch": "b"}
+    )
+    assert lines_of(console) == ["⏺ /implement #7 · T (resumed)", "  ⎿  branch b"]
+
+
+def test_run_start_research_keeps_the_question(
+    renderer: LiveRenderer, console: Console
+) -> None:
+    renderer({"kind": "run_start", "run_kind": "research", "question": "why?"})
+    assert lines_of(console) == ["⏺ /research why?"]
 
 
 def test_run_start_resumed_and_minimal(

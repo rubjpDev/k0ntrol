@@ -69,6 +69,7 @@ from k0ntrol.workflow.change import (  # noqa: E402
     drop_worktree_snapshot,
     existing_branch,
     has_origin,
+    linked_worktree,
     is_git_repo,
     snapshot_worktree,
     worktree_snapshot_dir,
@@ -300,9 +301,9 @@ def resume(
             ctx.writer.run_start(
                 kind,
                 resumed=True,
-                branch=current_branch(root),
                 version=__version__,
                 session=session,
+                **_resume_header(kind, state.values, root),
             )
             _advance(ctx, graph, state, decision, config)
             return _finish(ctx, graph, run_id, config)
@@ -567,11 +568,35 @@ def _implement_preflight(kind: str, item, root: Path, run_id: str) -> None:
 
 
 def _header(kind: str, item, input_text: str, root: Path) -> dict:
-    """What the run header names: a ``/research <question>`` its question,
-    every other run its branch (#205)."""
+    """What the run header names: a ``/research <question>`` its question;
+    every other run its work — the item's title, or the free-form task —
+    plus where it works: the branch and a linked worktree's path (#228)."""
     if kind == "research" and item is None:
         return {"question": input_text}
-    return {"branch": current_branch(root)}
+    work = (
+        {"title": item.title} if item is not None else {"task": str(input_text).strip()}
+    )
+    return {**work, **_location(root)}
+
+
+def _location(root: Path) -> dict:
+    worktree = linked_worktree(root)
+    return {
+        "branch": current_branch(root),
+        "worktree": str(worktree) if worktree else None,
+    }
+
+
+def _resume_header(kind: str, values: dict, root: Path) -> dict:
+    """The resumed run's header: the same work and location as its start."""
+    ref = values.get("item_ref")
+    if ref:
+        work = {"work_item": f"#{ref}", "title": values.get("item_title")}
+    elif kind == "research":
+        return {"question": values.get("task")}
+    else:
+        work = {"task": values.get("task")}
+    return {**work, **_location(root)}
 
 
 _LOCAL_ONLY = (
