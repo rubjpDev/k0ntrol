@@ -73,7 +73,7 @@ In Devin, use the profiles in `.devin/agents/`; in Claude Code, the same-named p
 
 - `/code-review`: two sub-agents in one turn — Standards `standards-reviewer`, Spec `spec-reviewer`. The parent aggregates after both return.
 - `/research` background agent, including wayfinder research tickets: `researcher`.
-- `/implement-spec`: use `swe-worker` for implementer and exploration subagents, and `merger` for the merger subagent.
+- `/implement-spec`: use `swe-worker` for implementer and exploration subagents. For merging ticket branches into the integration worktree, run `./scripts/merge-ticket <integration-worktree> <ticket-branch> "<message>"` first; spawn `merger` only when the script exits `2` (conflict) or when a post-merge check failure needs conflict/integration judgment.
 - `codebase-design` design-it-twice: use `design-variant` for Agent 3 ("optimise for the most common caller"). Use `swe-worker` for the other designers and include the read-only constraint in each brief.
 - Other Matt Pocock skill subagents that previously inherited the parent model use `swe-worker`.
 
