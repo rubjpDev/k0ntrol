@@ -14,12 +14,15 @@ import sys
 # ponytail: regex over the command line minus quoted text; a determined agent can
 # dodge it (aliases, eval, quoting a branch name). It catches honest mistakes;
 # .githooks and branch protection catch the rest, in any harness.
+# "git" plus any global options, e.g. "git -C ../wt" or "git --no-pager".
+GIT = r"\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+"
+
 BLOCKED = [
-    (r"\bgit\s+stash\b", "never git stash: the stash stack is shared across worktrees"),
-    (r"\bgit\s+push\b[^;&|]*\s(--force\S*|-f)\b", "never force-push"),
-    (r"\bgit\s+push\b[^;&|]*[\s:](main|develop)(?=$|[\s;&|])", "never push to main or develop; open a PR"),
-    (r"\bgit\s+rebase\b", "never rebase or rewrite history"),
-    (r"\bgit\s+reset\b[^;&|]*--hard\b", "never reset --hard; never discard work"),
+    (GIT + r"stash\b", "never git stash: the stash stack is shared across worktrees"),
+    (GIT + r"push\b[^;&|]*\s(--force\S*|-[a-zA-Z]*f[a-zA-Z]*)\b", "never force-push"),
+    (GIT + r"push\b[^;&|]*(?:[\s:]|refs/heads/)(main|develop)(?=$|[\s;&|])", "never push to main or develop; open a PR"),
+    (GIT + r"rebase\b", "never rebase or rewrite history"),
+    (GIT + r"reset\b[^;&|]*--hard\b", "never reset --hard; never discard work"),
     (r"\bgh\s+pr\s+merge\b", "k0 never merges; the human merges the PR"),
 ]
 

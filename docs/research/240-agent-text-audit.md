@@ -118,7 +118,7 @@ Old text (O, `e4ee34a`) vs the new text (N) staged on this branch, 12 runs, with
 - **AGENTS.md** went from 8 771 to 1 150 bytes: condition C's root, the git-hooks setup step, and the `## Agent skills` block the tracker skills expect.
 - **A \ B removed from context:**
   - The process and routing prose moved into the skills that run it: `/code-review`, `/pr`, `/implement-spec`, codebase-design, and `docs/agents/child-sessions.md`.
-  - 20 unused skills were deleted, along with their `skills-lock.json` entries. 17 remain.
+  - 15 unused skills were deleted, along with their `skills-lock.json` entries. 22 remain. Five of the 20 listed above were restored at the owner's request: grill-me, grill-with-docs, handoff, diagnosing-bugs and improve-codebase-architecture.
 - **B \ C removed from context:** the domain pointers and invariants are no longer in the root file.
 - **Deviation from the pre-registration:** `GLOSSARY.md`, `docs/adr/` and `docs/research/` stay as human records. They are product inputs (planner prompts, slice guard), they are cited by 37 source files, and README and CHANGELOG link to them. The eval shows they cost no context unless opened, and none was opened.
 - **Rules became checks, not prose:**

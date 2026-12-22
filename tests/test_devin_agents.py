@@ -63,10 +63,11 @@ def test_every_devin_profile_pins_a_known_model() -> None:
 
 
 def test_every_profile_is_named_where_it_is_used() -> None:
-    """A profile no skill or agent doc names is dead weight in every session's context."""
-    docs = [*(REPO_ROOT / ".agents" / "skills").rglob("*.md"), *(REPO_ROOT / "docs" / "agents").glob("*.md")]
-    text = "\n".join(path.read_text() for path in docs)
+    """A profile no skill names is dead weight. The -max profiles are picked by hand in the brief."""
+    text = "\n".join(path.read_text() for path in (REPO_ROOT / ".agents" / "skills").rglob("*.md"))
     for path in DEVIN_AGENTS.glob("*.md"):
+        if path.stem.endswith("-max"):
+            continue
         assert re.search(rf"`{re.escape(path.stem)}`", text), path.stem
 
 

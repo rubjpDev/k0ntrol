@@ -85,6 +85,11 @@ def _guard(command: str) -> subprocess.CompletedProcess[str]:
         "git reset --hard HEAD~1",
         "gh pr merge 12 --squash",
         "cd /tmp && git stash",
+        "git -C ../wt stash",
+        "git -C ../wt reset --hard HEAD~1",
+        "git --no-pager rebase main",
+        "git push -uf origin 12-x",
+        "git push origin HEAD:refs/heads/main",
         "cat > x <<'EOF'\nhello\nEOF\ngit stash",
     ],
 )
