@@ -1,5 +1,7 @@
 # Devin child sessions (headless)
 
+Every profile in `.devin/agents/` pins its model (a profile without `model` uses the subagent router): `swe-2-flash-medium` for `merger` and `standards-reviewer`, `swe-2-flash-high` for `swe-worker` and `spec-reviewer`, `gpt-6.1-sol-high` for `researcher` and `design-variant`. `tests/test_devin_agents.py` enforces the pins and the `.claude/agents/` mirror (`sonnet` at the matching `effort`). For a run that needs another model, start a clean session with `devin --model`, or use a profile that existed before the orchestrator started (`swe-worker-flash-max`, `spec-reviewer-max`); never edit a shared profile mid-run. If an embedded parent's environment hides CLI auth, retry `devin` with a minimal environment. After spawning a model-sensitive subagent, verify the server-reported model before it does real work.
+
 The canonical recipe for a headless child session — an implementer, reviewer, or any step that must run on its own model rather than the parent's:
 
 ```bash

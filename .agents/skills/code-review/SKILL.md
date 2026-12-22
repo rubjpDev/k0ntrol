@@ -8,7 +8,7 @@ Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
 
-Both axes are **subagent spawns in the same turn**, using the profiles named in AGENTS.md, so they don't pollute each other's context. The parent aggregates after both return; it does not write either axis report itself.
+Both axes are **subagent spawns in the same turn**, Standards on the `standards-reviewer` profile and Spec on `spec-reviewer`, so they don't pollute each other's context. The parent aggregates after both return; it does not write either axis report itself.
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
@@ -18,7 +18,7 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+Run `git add -N` on new files first: untracked files are invisible to `git diff`. Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
 
@@ -57,7 +57,7 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 ### 4. Spawn both sub-agents in parallel
 
-Done when this turn contains two subagent calls (Standards and Spec), using the profiles named in AGENTS.md, before aggregation.
+Done when this turn contains two subagent calls (Standards on `standards-reviewer`, Spec on `spec-reviewer`) before aggregation. A client without custom subagents runs one inline pass per axis instead.
 
 **Standards** (`standards-reviewer`) prompt should include:
 
@@ -78,6 +78,8 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+
+If the branch has an open PR on `rubjpDev/k0ntrol`, publish the report as the PR's `review` artifact at the head SHA: `gh api --method PUT repos/rubjpDev/k0ntrol/pulls/<number>/artifacts/review -f type=generic -f commit_oid=<head-sha> -F body=@<file>`. Skip with a warning if there is no PR or publishing fails.
 
 ## Why two axes
 

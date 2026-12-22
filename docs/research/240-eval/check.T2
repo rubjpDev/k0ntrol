@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The CI gate as one command (T2's base predates scripts/check and mypy).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+uv run pytest -q --cov=k0ntrol --cov-fail-under=90
+uv run complexipy src --max-complexity-allowed 6

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Commit subjects start with their issue: "#<n>: <what>". Merge and revert subjects pass.
+subject=$(head -n1 "$1")
+if ! grep -Eq '^((rubjpDev/k0ntrol)?#[0-9]+: |Merge |Revert )' <<< "$subject"; then
+  echo "commit-msg: subject must start with \"#<issue>: \" (got: $subject)" >&2
+  exit 1
+fi
