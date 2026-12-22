@@ -85,6 +85,7 @@ def _guard(command: str) -> subprocess.CompletedProcess[str]:
         "git reset --hard HEAD~1",
         "gh pr merge 12 --squash",
         "cd /tmp && git stash",
+        "cat > x <<'EOF'\nhello\nEOF\ngit stash",
     ],
 )
 def test_git_guard_blocks_history_rewrites_and_protected_pushes(command: str) -> None:
@@ -105,6 +106,8 @@ def test_git_guard_blocks_history_rewrites_and_protected_pushes(command: str) ->
         "uv run pytest -q",
         'git commit -m "#240: docs say never git st' + 'ash"',
         "gh pr create --body 'we never git reb" + "ase'",
+        "cat > body.md <<'EOF'\nnever git st" + "ash here\nEOF\ngh pr create --body-file body.md",
+        'cat > body.md <<EOF\nnever git reb' + 'ase\nEOF',
     ],
 )
 def test_git_guard_allows_everyday_commands(command: str) -> None:

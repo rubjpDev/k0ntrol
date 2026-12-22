@@ -25,7 +25,9 @@ BLOCKED = [
 
 
 def blocked_reason(command: str) -> str | None:
-    # Quoted text (commit messages, PR bodies) may mention these commands freely.
+    # Heredoc bodies and quoted text (commit messages, PR bodies) may mention
+    # these commands freely.
+    command = re.sub(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n\s*\2(?=\n|$)", "<<", command, flags=re.S)
     command = re.sub(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', "", command)
     return next((reason for pattern, reason in BLOCKED if re.search(pattern, command)), None)
 
