@@ -1,0 +1,130 @@
+[
+  {
+    "id": "W1",
+    "kind": "wide",
+    "question": "Which files under src/k0ntrol call subprocess.run directly, and what timeout does each call pass? Answer with one line per file: the file, then the timeout, or \"no timeout\".",
+    "answer": "providers.py: 15 seconds\ntools/runner.py: the timeout its caller passes (test_timeout, 600 by default)\ntools/read.py: no timeout\nmemory/scan.py: no timeout\ntracker/github.py: 120 seconds, or 60 (FETCH_TIMEOUT_S) for git fetch\nworkflow/change.py: no timeout",
+    "facts": {
+      "providers": "providers\\.py[^\\n]*\\b15\\b",
+      "runner": "runner\\.py[^\\n]*(test_timeout|caller|param|argument|passed|variable|configur|`timeout`|600)",
+      "read": "read\\.py[^\\n]*\\b(no|none|without)\\b",
+      "scan": "scan\\.py[^\\n]*\\b(no|none|without)\\b",
+      "github": "github\\.py[^\\n]*(120[^\\n]*60|60[^\\n]*120|120[^\\n]*FETCH_TIMEOUT_S|FETCH_TIMEOUT_S[^\\n]*120)",
+      "change": "change\\.py[^\\n]*\\b(no|none|without)\\b"
+    }
+  },
+  {
+    "id": "W2",
+    "kind": "wide",
+    "question": "Which values of `denied` does code under src/k0ntrol pass when it raises a ToolError, and which files raise each one? Answer with one line per value: the value, then its files.",
+    "answer": "allowlist: agents.py\npath_guard: tools/path_guard.py, tools/read.py, tools/write.py\nslice_guard: tools/slice_guard.py\nnetwork_guard: tools/fetch_url.py",
+    "facts": {
+      "allowlist": "allowlist[^\\n]*agents\\.py",
+      "path guard itself": "path_guard[^\\n]*path_guard\\.py",
+      "path guard in read": "path_guard[^\\n]*read\\.py",
+      "path guard in write": "path_guard[^\\n]*write\\.py",
+      "slice guard": "slice_guard[^\\n]*slice_guard\\.py",
+      "network guard": "network_guard[^\\n]*fetch_url\\.py"
+    }
+  },
+  {
+    "id": "W3",
+    "kind": "wide",
+    "question": "Which ADRs in docs/adr supersede, amend or replace part of another ADR, according to the text of either one? Answer with one line per pair, as four-digit numbers: newer -> older.",
+    "answer": "0011 -> 0001\n0012 -> 0003\n0013 -> 0006\n0017 -> 0006\n0017 -> 0013\n0014 -> 0009\n0015 -> 0011\n0016 -> 0006\n0018 -> 0012",
+    "facts": {
+      "0011 over 0001": "0011[^\\n]*0001",
+      "0012 over 0003": "0012[^\\n]*0003",
+      "0013 over 0006": "0013[^\\n]*0006",
+      "0017 over 0006": "0017[^\\n]*0006",
+      "0017 over 0013": "0017[^\\n]*0013",
+      "0014 over 0009": "0014[^\\n]*0009",
+      "0015 over 0011": "0015[^\\n]*0011",
+      "0016 over 0006": "0016[^\\n]*0006",
+      "0018 over 0012": "0018[^\\n]*0012"
+    }
+  },
+  {
+    "id": "W4",
+    "kind": "wide",
+    "question": "How many calls to LangGraph's interrupt() are there in each file under src/k0ntrol? Count calls only, not mentions in comments or docstrings. Answer with one line per file: the file, then the number.",
+    "answer": "workflow/plan.py: 4\nworkflow/implement.py: 3\nworkflow/research.py: 3\nworkflow/nodes.py: 2\nworkflow/ci_gate.py: 1\nworkflow/qa.py: 1\nworkflow/triage.py: 1",
+    "facts": {
+      "plan": "\\bplan\\.py\\W[^\\n]*\\b4\\b",
+      "implement": "\\bimplement\\.py\\W[^\\n]*\\b3\\b",
+      "research": "\\bresearch\\.py\\W[^\\n]*\\b3\\b",
+      "nodes": "\\bnodes\\.py\\W[^\\n]*\\b2\\b",
+      "ci gate": "\\bci_gate\\.py\\W[^\\n]*\\b1\\b",
+      "qa": "\\bqa\\.py\\W[^\\n]*\\b1\\b",
+      "triage": "\\btriage\\.py\\W[^\\n]*\\b1\\b"
+    }
+  },
+  {
+    "id": "C1",
+    "kind": "chain",
+    "question": "IMPLEMENTER has test writes refused again and again in one red slice. After how many refusals does something different happen, which exception is raised, why does the model not simply see it as a tool error, and what can the human answer at the gate that follows?",
+    "answer": "On the third refusal (MAX_SLICE_DENIALS = 3) the slice guard raises SliceRecoveryNeeded. It is not a ToolError, so ToolErrorMiddleware does not turn it into a tool message and it leaves the agent run. The run pauses at the recovery gate, where the human answers recover or stop.",
+    "facts": {
+      "third": "\\b(3|three|third)\\b",
+      "exception": "SliceRecoveryNeeded",
+      "not a ToolError": "ToolErrorMiddleware|not a `?ToolError|only[^.\\n]*ToolError",
+      "recover": "\\brecover\\b",
+      "stop": "\\bstop\\b"
+    }
+  },
+  {
+    "id": "C2",
+    "kind": "chain",
+    "question": "When a user runs /codebase-info, when and by which functions is the index behind search_memory rebuilt, and when does the search_memory tool rebuild it itself?",
+    "answer": "answer_ask calls refresh_memory once before the agent runs; it rescans and then calls rebuild_index. The search_memory tool only rebuilds through _ensure_index when the index file is missing.",
+    "facts": {
+      "refresh": "refresh_memory",
+      "rebuild": "rebuild_index",
+      "once before the agent": "\\bonce\\b|before",
+      "only when missing": "missing|not exist|n.t exist|absent|no index|not (a |already )?(file|present|there)|is_file"
+    }
+  },
+  {
+    "id": "C3",
+    "kind": "chain",
+    "question": "Follow test_timeout from the config to the process that run_tests starts. What is the default, which function starts the process, and what exactly does that function return when the time runs out?",
+    "answer": "make_run_tests reads test_timeout, with DEFAULT_TEST_TIMEOUT = 600 as fallback, and passes it to run_command, which calls subprocess.run. On TimeoutExpired, run_command returns a CommandResult with returncode None, timed_out True and the partial output plus \"timed out after 600s\". Its ok property is False, so a timeout counts as red.",
+    "facts": {
+      "default": "\\b600\\b",
+      "starter": "run_command",
+      "result": "CommandResult",
+      "returncode": "(returncode|return code|exit code)[^\\n]{0,40}None|None[^\\n]{0,40}(returncode|return code|exit code)",
+      "flag": "timed_out"
+    }
+  },
+  {
+    "id": "S1",
+    "kind": "short",
+    "question": "What are the default model, effort and model-call limit of the implementer agent?",
+    "answer": "gpt-6-luna, medium effort, 100 model calls.",
+    "facts": {
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "limit": "\\b100\\b"
+    }
+  },
+  {
+    "id": "S2",
+    "kind": "short",
+    "question": "How many matches can the grep tool return before it truncates the list?",
+    "answer": "200 (_MATCH_LIMIT).",
+    "facts": {
+      "limit": "\\b200\\b"
+    }
+  },
+  {
+    "id": "S3",
+    "kind": "short",
+    "question": "At what size is events.jsonl rotated, and how many rotated files are kept?",
+    "answer": "Over 10 MiB (EVENTS_MAX_BYTES), keeping 3 rotated files (EVENTS_KEEP).",
+    "facts": {
+      "size": "\\b10 ?(\\* ?1024|Mi?B|megabytes)",
+      "kept": "\\b(3|three)\\b"
+    }
+  }
+]
