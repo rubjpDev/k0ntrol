@@ -213,8 +213,26 @@ def test_session_stats_sum_tokens_and_estimate_cost():
 def test_local_models_cost_nothing():
     from k0ntrol.pricing import estimate_cost
 
-    assert estimate_cost("ollama", "gpt-oss:20b", 5_000, 500) == 0.0
+    for provider in ("ollama", "lmstudio", "mlx"):
+        assert estimate_cost(provider, "gpt-oss:20b", 5_000, 500) == 0.0
     assert estimate_cost("anthropic", "unknown", 5_000, 500) is None
+
+
+@pytest.mark.parametrize(
+    "model, dollars",
+    [
+        ("gemini-4-hydrogen", 9.00),
+        ("gemini-helium", 9.00),
+        ("gemini-4-neon", 18.00),
+        ("gemini-4-carbon", 24.00),
+        ("gemini-3.5-flash-lite", 2.80),
+    ],
+)
+def test_gemini_models_are_priced(model, dollars):
+    """A million tokens each way, at Google's published prices (#242)."""
+    from k0ntrol.pricing import estimate_cost
+
+    assert estimate_cost("google_genai", model, 1_000_000, 1_000_000) == pytest.approx(dollars)
 
 
 def test_plain_text_chats_with_memory_and_a_bare_issue_number_works_it(tmp_path):

@@ -1003,3 +1003,21 @@ def test_ctrl_c_during_a_model_call_logs_a_pause_not_an_error(tmp_path):
     assert event["kind"] == "model"
     assert event["paused"] is True
     assert "err" not in event
+
+
+@pytest.mark.parametrize("provider", ["mlx", "lmstudio"])
+def test_a_local_openai_server_is_recorded_by_name_and_costs_nothing(tmp_path, provider):
+    """Behind a ``base_url`` the client says ``openai``; the registry's
+    metadata names the real server, so its calls price at 0 (#242)."""
+    from k0ntrol.pricing import estimate_cost
+    from k0ntrol.providers import REGISTRY
+
+    path = tmp_path / "events.jsonl"
+    handler = K0EventHandler(EventWriter(path, chat="chat-1", mask=[]))
+    model = ScriptedChatModel(metadata=REGISTRY[provider].defaults["metadata"])
+
+    model.invoke("go", config={"callbacks": [handler]})
+
+    (event,) = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["provider"] == provider
+    assert estimate_cost(event["provider"], event["model"], 1_000, 1_000) == 0.0

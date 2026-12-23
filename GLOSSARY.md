@@ -135,7 +135,7 @@ The background pass after each run that turns its transcript into session memory
 _Avoid_: Summarize, consolidate
 
 **Provider**:
-Where a model runs: a local runtime (Ollama, LM Studio), a lab API, an aggregator or a cloud.
+Where a model runs: a local runtime (Ollama, LM Studio, MLX), a lab API, an aggregator or a cloud. The Gemini API and Vertex serve the same models but are two providers: they differ in auth and billing.
 _Avoid_: Backend, vendor
 
 **Effort**:

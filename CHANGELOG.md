@@ -6,6 +6,24 @@ Versioning: a stable release is `x.y.0`, and a patch release `x.y.z` with `z > 0
 
 ## [Unreleased]
 
+### Added
+
+- **Gemini API provider** (`gemini`) with a Google AI Studio key ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **MLX provider** (`mlx`) for local models on Apple silicon, through a running `mlx_lm.server` ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **Price estimates** for the Gemini models setup offers. Vertex runs use the same Gemini API prices ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+
+### Changed
+
+- **Vertex setup** asks for the Google Cloud project and location, offers current Gemini models, and points to `gcloud auth application-default login` instead of asking for a key ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **The `google` extra** needs `langchain-google-genai` 4.6.1 or newer ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+
+### Fixed
+
+- **Google rate limits and server errors** are retried instead of stopping the run ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **Mixed Google environments** are refused with the fix, instead of sending Gemini calls to Vertex or Vertex calls to a Gemini key ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **LM Studio calls** show a cost of 0 instead of an unknown one ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **Missing-extra hints** name the PyPI package, `k0ntrol-cli` ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+
 ## [0.1.1-unstable] - 2026-12-16
 
 A polish pass on the 0.1.0 UI and wording, tracked in [#218](https://github.com/rubjpDev/k0ntrol/issues/218). Release notes: [docs/releases/0.1.1-unstable.md](docs/releases/0.1.1-unstable.md). Published on PyPI as `k0ntrol-cli` 0.1.1 (PyPI has no `-unstable` suffix) and tagged `v0.1.1`.

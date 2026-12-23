@@ -484,13 +484,104 @@ def test_an_empty_key_saves_nothing(tmp_path):
     assert "No key entered; nothing saved." in screen(console)
 
 
-def test_openai_and_vertex_offer_their_presets_without_a_placeholder_label():
+def test_openai_offers_its_presets_without_a_placeholder_label():
     openai = screens._model_options("openai", "strong", None)
     assert openai == [("gpt-6.1-terra", "gpt-6.1-terra"), ("gpt-6-luna", "gpt-6-luna")]
-    vertex = screens._model_options("vertex", "light", None)
-    assert [key for key, _ in vertex] == ["gemini-3-pro", "gemini-3-flash"]
     assert screens._model_options("openai_compatible", "light", None)
     assert screens._model_options("unknown", "light", None) == []
+
+
+def test_gemini_and_vertex_share_one_model_table_recommended_first():
+    gemini = screens._model_options("gemini", "strong", None)
+    assert gemini == [
+        ("gemini-helium", "Gemini Helium"),
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
+        ("gemini-4-carbon", "Gemini 4 Carbon (paid tier only)"),
+        ("gemini-4-neon", "Gemini 4 Neon (paid tier only)"),
+        ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
+    ]
+    assert screens._model_options("gemini", "light", None)[0][0] == "gemini-3.5-flash-lite"
+    vertex = screens._model_options("vertex", "strong", None)
+    assert [key for key, _ in vertex] == [key for key, _ in gemini]
+    assert not [label for _, label in vertex if "paid tier" in label]
+
+
+def test_gemini_quick_setup_saves_the_key_and_the_recommended_models(tmp_path):
+    home = tmp_path / "home"
+    console = make_console()
+    secret = fake_secret("AIza-1")
+
+    run_provider_setup(home, make_prompt(console, "gemini", "quick", "save"), console,
+                       root=tmp_path, read_secret=secret)
+
+    data = user_config(home)
+    assert "providers" not in data
+    assert data["agents"]["planner"] == {"provider": "gemini", "model": "gemini-helium", "effort": "high"}
+    assert data["agents"]["implementer"] == {"provider": "gemini", "model": "gemini-helium", "effort": "medium"}
+    assert data["agents"]["chatty"] == {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
+    assert credentials_path(home).read_text() == "GEMINI_API_KEY=AIza-1\n"
+
+
+@pytest.mark.parametrize(
+    "answers, location",
+    [(["global"], "global"), (["2", "europe-west4"], "europe-west4")],
+)
+def test_vertex_saves_the_project_and_location_and_never_asks_for_a_key(
+    tmp_path, answers, location
+):
+    home = tmp_path / "home"
+    console = make_console()
+    prompt = make_prompt(console, "vertex", "quick", "my-project", *answers)
+
+    run_provider_setup(home, prompt, console, root=tmp_path, read_secret=no_secret)
+
+    data = user_config(home)
+    assert data["providers"] == {
+        "vertex": {"params": {"project": "my-project", "location": location}}
+    }
+    assert data["agents"]["planner"]["model"] == "gemini-helium"
+    assert prompt.pending == []
+    assert not credentials_path(home).exists()
+    assert "gcloud auth application-default login" in screen(console)
+
+
+def test_mlx_offers_the_models_its_server_lists(tmp_path):
+    home = tmp_path / "home"
+    console = make_console()
+    models = lister("mlx-community/Qwen3-8B-4bit")
+
+    run_provider_setup(home, make_prompt(console, "mlx", "quick"), console,
+                       root=tmp_path, list_models=models, read_secret=no_secret)
+
+    assert models.calls == [("mlx", "http://localhost:8080/v1")]
+    assert user_config(home)["agents"]["planner"] == {
+        "provider": "mlx", "model": "mlx-community/Qwen3-8B-4bit", "effort": "high"}
+
+
+def test_mlx_down_shows_its_own_start_command(tmp_path):
+    console = make_console()
+
+    def down(provider, base_url):
+        raise ConnectionError("refused")
+
+    run_provider_setup(tmp_path / "home", make_prompt(console, "mlx", "back", "anthropic", "quick", "env"),
+                       console, root=tmp_path, list_models=down, read_secret=no_secret)
+
+    out = screen(console)
+    assert "MLX is not reachable at http://localhost:8080/v1" in out
+    assert "mlx_lm.server --model <repo>" in out
+    assert "pull a model" not in out
+
+
+def test_an_empty_mlx_list_claims_nothing_about_tool_calling(tmp_path):
+    console = make_console()
+
+    run_provider_setup(tmp_path / "home", make_prompt(console, "mlx", "back", "anthropic", "quick", "env"),
+                       console, root=tmp_path, list_models=lister(), read_secret=no_secret)
+
+    out = screen(console)
+    assert "MLX lists no models." in out
+    assert "can call tools" not in out
 
 
 def test_first_run_openai_shows_only_shipped_labels_and_one_effort_order(tmp_path):
@@ -509,7 +600,7 @@ def test_first_run_openai_shows_only_shipped_labels_and_one_effort_order(tmp_pat
     assert not [
         label
         for label in labels
-        if "(untested)" in label and ("OpenAI" in label or "Anthropic" in label)
+        if "(untested)" in label
     ]
     assert not [label for label in labels if "LM Studio" in label or "(placeholder)" in label]
     efforts = [options for question, options in seen if question.startswith("Effort")]

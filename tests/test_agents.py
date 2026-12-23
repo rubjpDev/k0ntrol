@@ -1480,3 +1480,58 @@ def test_a_helpers_tokens_never_reach_the_answer():
     _emit_text((AIMessageChunk(content="digest"), {META_HELPER: "bulk_read"}), shown.append)
     _emit_text((AIMessageChunk(content="answer"), {META_AGENT: "chatty"}), shown.append)
     assert shown == ["answer"]
+
+
+# --- Google errors carry no status_code (#242) ----------------------------------
+
+
+class ChatGoogleGenerativeAIError(Exception):
+    """langchain-google-genai's base error."""
+
+
+class GoogleRateLimitError(ChatGoogleGenerativeAIError):
+    """Its 429."""
+
+
+class GoogleAPIError(Exception):
+    """Its 5xx."""
+
+
+class GoogleInvalidRequestError(ChatGoogleGenerativeAIError):
+    """Its 400."""
+
+
+class GoogleAuthenticationError(ChatGoogleGenerativeAIError):
+    """Its 401."""
+
+
+class GooglePermissionDeniedError(ChatGoogleGenerativeAIError):
+    """Its 403."""
+
+
+class GoogleModelNotFoundError(ChatGoogleGenerativeAIError):
+    """Its 404."""
+
+
+@pytest.mark.parametrize("error", [GoogleRateLimitError("429"), GoogleAPIError("503")])
+def test_google_rate_limits_and_server_errors_are_retried(tmp_path, no_backoff, error):
+    model = _scripted(error, AIMessage(content="recovered"))
+
+    assert _chatty(tmp_path, model).invoke([HumanMessage("go")]).text == "recovered"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        GoogleInvalidRequestError("400"),
+        GoogleAuthenticationError("401"),
+        GooglePermissionDeniedError("403"),
+        GoogleModelNotFoundError("404"),
+    ],
+)
+def test_google_client_errors_stop_the_run(tmp_path, no_backoff, error):
+    model = _scripted(error, AIMessage(content="never reached"))
+
+    with pytest.raises(type(error)):
+        _chatty(tmp_path, model).invoke([HumanMessage("go")])
+    assert len(model.invocations) == 1
