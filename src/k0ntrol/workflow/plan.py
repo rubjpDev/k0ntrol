@@ -1,4 +1,4 @@
-"""The ``/plan`` graph: the Q&A definition's rounds (#120), the
+"""The ``/story-refinement`` graph: story refinement's rounds (#120), the
 question-limit gate (#127), the spec gate (#121), then the ticket
 gate (#122).
 
@@ -6,14 +6,14 @@ Each round is a fresh PLANNER run given the idea and the questions and
 answers so far. It returns at most ``max_round_questions`` numbered
 questions — each with its recommended answer — shown at the round gate;
 the human answers in one line and the next round sees every earlier
-question and answer. A round with no questions ends the Q&A: a fresh
+question and answer. A round with no questions ends them: a fresh
 PLANNER run then drafts the Spec — its own brief carrying every retained
 round — and the spec gate takes ``ok`` or ``redo <feedback>``.
 
 A round that would pass ``max_questions`` is never asked: the run pauses
 at the question-limit gate with the open questions shown — ``end``
 drafts the spec now (they land under Not yet decided), ``handoff``
-charts them to a Map for ``/research``, ``continue`` grants ten more
+charts them to a Map for ``/product-research``, ``continue`` grants ten more
 questions.
 
 An approved spec is cut into tickets by one more fresh PLANNER run,
@@ -77,7 +77,7 @@ _CONTINUE_QUESTIONS = 10
 def build_plan_graph(
     ctx: RunContext, checkpointer: BaseCheckpointSaver | None
 ) -> CompiledStateGraph:
-    """Compile the ``/plan`` graph for one run context."""
+    """Compile the ``/story-refinement`` graph for one run context."""
     graph = StateGraph(RunState)
     graph.add_node("planner", make_planner_node(ctx))
     graph.add_node("round_gate", make_round_gate(ctx))
@@ -110,12 +110,12 @@ def build_plan_graph(
 def make_planner_node(
     ctx: RunContext, brief: Callable[[dict], str] | None = None
 ) -> Callable[[dict], dict]:
-    """One round of the Q&A: a fresh PLANNER run for the next questions.
+    """One question round: a fresh PLANNER run for the next questions.
 
     ``brief`` is the run kind's round brief — ``planner_brief`` for
-    ``/plan``; ``/triage`` passes its own (#128). A limited run never
+    ``/story-refinement``; ``/triage`` passes its own (#128). A limited run never
     reaches the gate and never uses up an attempt; a round with no
-    questions ends the Q&A — the spec draft follows.
+    questions ends the question rounds — the spec draft follows.
     """
 
     def node(state: dict) -> dict:
@@ -137,7 +137,7 @@ def make_question_limit(ctx: RunContext) -> Callable[[dict], dict]:
     """The question-limit gate: the round that would pass
     ``max_questions`` is never asked and stays in ``questions`` as the
     open questions. ``end`` → the spec draft, which lists them under
-    Not yet decided; ``handoff`` → the Map they chart for ``/research``;
+    Not yet decided; ``handoff`` → the Map they chart for ``/product-research``;
     ``continue`` → the pending round, with ten more questions granted.
     """
 
@@ -176,11 +176,11 @@ def _limit_payload(ctx: RunContext, state: dict) -> dict:
     the run can take — the hand off needs a tracker to publish the Map."""
     options = [("end", "end the plan as is"), ("continue", "continue for 10 more")]
     if ctx.tracker is not None:
-        options.insert(1, ("handoff", "hand off to research"))
+        options.insert(1, ("handoff", "hand off to /product-research"))
     return {
         "gate": "question_limit",
         "question": (
-            f"the Q&A reached the question limit "
+            "story refinement reached the question limit "
             f"({_questions_asked(state)}/{_max_questions(state)}) — "
             f"{_either_line([label for _, label in options])}?"
         ),
@@ -206,7 +206,7 @@ def _handoff_map(state: dict) -> dict:
         "destination": (
             "decide each open question so the plan's spec can be drafted"
         ),
-        "notes": f"Charted at a /plan Q&A's question limit.\n\nIdea: {idea}",
+        "notes": f"Charted at a /story-refinement question limit.\n\nIdea: {idea}",
         "decisions": [
             {"question": q["question"], "type": "Q&A", "blocked_by": []}
             for q in state.get("questions", [])
@@ -222,7 +222,7 @@ def _handoff_map(state: dict) -> dict:
 def make_spec_node(ctx: RunContext) -> Callable[[dict], dict]:
     """The spec draft: a fresh PLANNER run given the idea and every
     answered round — ``spec_brief``, never the round's brief, so an early
-    Spec output during the Q&A is re-drafted here (#121).
+    Spec output during the question rounds is re-drafted here (#121).
 
     A run that answers with another structured output drafts again while
     attempts remain, then the limit pause — the same resumable path a
@@ -481,7 +481,7 @@ READY_LABEL = "ready-for-agent"
 
 def make_publish_spec(ctx: RunContext) -> Callable[[dict], dict]:
     """The Spec work item, marker-idempotent (carrier contract, #13):
-    ``/plan <idea>`` opens it; ``/plan #<n>`` on a plain item updates
+    ``/story-refinement <idea>`` opens it; ``/story-refinement #<n>`` on a plain item updates
     its plan — the spec posted on it — instead. A decided Map is never
     the spec's parent: its children are decision tickets, so the spec
     gets its own item that links the map (#126, #123). A trackerless
@@ -634,19 +634,19 @@ def planner_brief(state: dict) -> str:
 
 def _spec_lead(state: dict) -> str:
     """The brief's lead: a decided Map drafts straight from its
-    destination and decisions, no Q&A having run (#126)."""
+    destination and decisions, no question rounds having run (#126)."""
     if state.get("decided_map"):
         return (
             "This map's decision tickets are all decided — draft the "
             "spec from its destination and decisions"
         )
-    return "The Q&A is over — draft the spec"
+    return "The question rounds are over — draft the spec"
 
 
 def spec_brief(state: dict) -> str:
     """PLANNER's fresh context for the spec draft: the idea and every
     answered round — or, on a decided Map, the map's destination and
-    decided tickets, no Q&A having run (#126) — and on a gate ``redo``
+    decided tickets, no question rounds having run (#126) — and on a gate ``redo``
     the human's feedback."""
     lines = [
         f"Idea: {_idea(state)}",
@@ -673,8 +673,8 @@ def spec_brief(state: dict) -> str:
 
 
 def _idea(state: dict) -> str:
-    """The idea the Q&A defined: the task text, prefixed by its work
-    item when ``/plan #<n>`` carries one."""
+    """The idea the rounds defined: the task text, prefixed by its work
+    item when ``/story-refinement #<n>`` carries one."""
     idea = state["task"]
     if state.get("item_ref"):
         idea = f"#{state['item_ref']} {state.get('item_title', '')}\n\n{idea}"

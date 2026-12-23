@@ -13,7 +13,7 @@ def config(**overrides):
         "threshold_lines": 350,
         "test_cmd": "pytest -q",
         "gates": [],
-        "agents": {"chatty": {"provider": "anthropic", "model": "claude-haiku-5-5"}},
+        "agents": {"codebase-info": {"provider": "anthropic", "model": "claude-haiku-5-5"}},
     }
     cfg.update(overrides)
     return cfg
@@ -43,9 +43,9 @@ def test_help_stays_on_screen_and_quit_exits(tmp_path):
     assert code == 0
     text = "\n".join(shown)
     assert "› /help" in text
-    assert "/ask" in text
+    assert "/codebase-info" in text
     assert "/implement" in text
-    assert "/plan" in text
+    assert "/story-refinement" in text
     assert "/quit" in text
     assert "/fast" not in text
     assert "/full" not in text
@@ -84,7 +84,7 @@ def test_retired_commands_print_a_hint_and_start_nothing(tmp_path, command):
     assert calls == []
     hints = [line for line in shown if command in line and not line.startswith("›")]
     assert len(hints) == 1
-    assert "/implement" in hints[0] and "/plan" in hints[0]
+    assert "/implement" in hints[0] and "/story-refinement" in hints[0]
 
 
 def test_implement_routes_to_the_work_seam(tmp_path):
@@ -205,7 +205,7 @@ def test_ask_runs_the_ask_path(tmp_path):
         kwargs["write"]("an answer")
         kwargs["on_text"]("an answer")
 
-    lines = iter(["/ask what is x?", "/quit"])
+    lines = iter(["/codebase-info what is x?", "/quit"])
     shown = []
     code = run_session(
         lambda: next(lines),
@@ -236,7 +236,7 @@ def test_one_sitting_id_reaches_ask_start_and_resume(tmp_path):
         seen.append(("resume", kwargs.get("session")))
         return Outcome(run=run_id, outcome="done")
 
-    lines = iter(["/ask what is x?", "plain chat", "/implement fix it", "y", "/quit"])
+    lines = iter(["/codebase-info what is x?", "plain chat", "/implement fix it", "y", "/quit"])
     run_session(
         lambda: next(lines),
         lambda text: None,
@@ -259,7 +259,7 @@ def test_one_sitting_id_reaches_ask_start_and_resume(tmp_path):
 def test_work_commands_do_not_touch_the_disk_beyond_the_transcript(tmp_path):
     from k0ntrol.workflow import Outcome
 
-    lines = iter(["/implement add checkout", "/plan fix bug", "/ask what is x?", "/quit"])
+    lines = iter(["/implement add checkout", "/story-refinement fix bug", "/codebase-info what is x?", "/quit"])
     code = run_session(
         lambda: next(lines),
         lambda _line: None,
@@ -330,7 +330,7 @@ def test_banner_shows_the_configured_provider(tmp_path):
         lambda: next(lines),
         shown.append,
         root=tmp_path,
-        config=config(agents={"chatty": {"provider": "ollama", "model": "m"}}),
+        config=config(agents={"codebase-info": {"provider": "ollama", "model": "m"}}),
         color=False,
     )
     assert "ollama" in "\n".join(shown)
@@ -507,9 +507,9 @@ def test_quit_reflects_pending_ask_turns_once(tmp_path):
 
     def fake_ask(question, **kwargs):
         kwargs["on_text"]("an answer")
-        return object()  # a completed CHATTY turn
+        return object()  # a completed CODEBASE-INFO turn
 
-    lines = iter(["/ask one", "/ask two", "/quit"])
+    lines = iter(["/codebase-info one", "/codebase-info two", "/quit"])
     code = run_session(
         lambda: next(lines),
         lambda _line: None,
@@ -529,7 +529,7 @@ def test_a_refused_ask_is_not_a_pending_turn(tmp_path):
         kwargs["write"]("doctor said no")
         return None
 
-    lines = iter(["/ask one", "/quit"])
+    lines = iter(["/codebase-info one", "/quit"])
     code = run_session(
         lambda: next(lines),
         lambda _line: None,
@@ -681,10 +681,12 @@ def test_plain_gate_prints_the_diff_after_the_detail(tmp_path):
 @pytest.mark.parametrize(
     ("line", "kind", "task"),
     [
-        ("/plan add a checkout page", "plan", "add a checkout page"),
+        ("/story-refinement add a checkout page", "plan", "add a checkout page"),
+        ("/story-refinement #4", "plan", "#4"),
+        ("/product-research which queue library?", "research", "which queue library?"),
+        ("/product-research #9", "research", "#9"),
+        ("/research which queue library?", "research", "which queue library?"),  # aliases (#244)
         ("/plan #4", "plan", "#4"),
-        ("/research which queue library?", "research", "which queue library?"),
-        ("/research #9", "research", "#9"),
         ("/triage #5", "triage", "#5"),
         ("/implement #12", "implement", "#12"),
         ("#12", "implement", "#12"),  # a bare issue ref routes to /implement
@@ -710,8 +712,10 @@ def test_help_lists_the_new_commands(tmp_path):
     shown = []
     run_session(lambda: next(lines), shown.append, root=tmp_path, config=config())
     text = "\n".join(shown)
-    for command in ("/plan", "/research", "/implement", "/triage"):
+    for command in ("/codebase-info", "/story-refinement", "/product-research", "/implement", "/triage"):
         assert command in text
+    for alias in ("/ask", "/research", "/plan"):
+        assert alias not in text
 
 
 def test_a_free_text_gate_takes_the_whole_line_without_listing_answers(tmp_path):
@@ -727,7 +731,7 @@ def test_a_free_text_gate_takes_the_whole_line_without_listing_answers(tmp_path)
         decisions.append(decision)
         return Outcome(run=run_id, outcome="done")
 
-    lines = iter(["/plan add billing", "1 no: use SQLite", "/quit"])
+    lines = iter(["/story-refinement add billing", "1 no: use SQLite", "/quit"])
     shown = []
     run_session(lambda: next(lines), shown.append, root=tmp_path, config=config(),
                 start=fake_start, resume=fake_resume)
@@ -847,3 +851,34 @@ def test_every_graph_node_has_a_plain_resume_phrase(tmp_path):
 
     assert nodes - set(STEP_PHRASES) == set()
     assert all("_" not in phrase for phrase in STEP_PHRASES.values())
+
+
+def test_ask_is_an_alias_of_codebase_info(tmp_path):
+    asked = []
+    lines = iter(["/ask what is x?", "/codebase-info and y?", "/quit"])
+    run_session(lambda: next(lines), lambda _: None, root=tmp_path, config=config(),
+                ask=lambda question, **kwargs: asked.append(question))
+    assert asked == ["what is x?", "and y?"]
+
+
+@pytest.mark.parametrize(
+    ("line", "command"),
+    [("/plan add billing", "/story-refinement"), ("/research which db?", "/product-research")],
+)
+def test_the_resume_question_names_the_command_not_the_kind(tmp_path, line, command):
+    from k0ntrol.workflow import Outcome, Unfinished
+
+    resumed = []
+
+    def fake_resume(run_id, decision, **kwargs):
+        resumed.append(run_id)
+        return Outcome(run=run_id, outcome="done")
+
+    lines = iter([line, "y", "/quit"])
+    shown = []
+    run_session(lambda: next(lines), shown.append, root=tmp_path, config=config(),
+                start=lambda *a, **k: Unfinished(run="r1", node="round_gate"),
+                resume=fake_resume)
+    text = line.split(" ", 1)[1]
+    assert any(f"resume {command} {text} where it stopped" in entry for entry in shown)
+    assert resumed == ["r1"]

@@ -54,25 +54,29 @@ flowchart LR
     V -- red --> I
 ```
 
-PLANNER turns an idea into a spec and small tickets through a short Q&A. IMPLEMENTER builds each ticket in red-to-green slices. REVIEWER checks that the change follows the repo's conventions and does what the ticket asked.
+PLANNER turns an idea into a spec and small tickets through story refinement: rounds of questions, each with a recommended answer. IMPLEMENTER builds each ticket in red-to-green slices. REVIEWER checks that the change follows the repo's conventions and does what the ticket asked.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `/plan <idea>` | Q&A, then a spec and tickets on GitHub |
-| `/research <question>` | Maps the open decisions and answers them with sources |
+| `/codebase-info <question>` | Answers questions about the repo |
+| `/product-research <question>` | Maps the open decisions and answers them with sources |
+| `/story-refinement <idea>` | Rounds of questions, then a spec and tickets on GitHub |
 | `/implement #<ticket>` | Builds a ticket into a reviewed pull request |
 | `/implement <task>` | Builds a small task in your working tree |
 | `/triage #<issue>` | Labels a raw issue and makes it ready to build |
-| `/ask <question>` | Asks about the repo |
 | `/klog` | Opens a report of your runs and their cost |
 
-`Shift+Tab` switches between Chat, Plan and Implement. `/help` lists everything.
+`Shift+Tab` switches between `codebase-info`, `product-research`, `story-refinement` and `implement`. `/help` lists everything.
 
 ## Providers
 
-OpenAI by default. Anthropic, Amazon Bedrock, Ollama, OpenRouter and Google Vertex work too. Install the matching extra (`openai`, `anthropic`, `aws`, `ollama`, `openrouter`, `google`), and pick a model per agent in setup.
+OpenAI by default. Anthropic, Amazon Bedrock, Google Gemini, Google Vertex, Ollama, MLX and OpenRouter work too. Install the matching extra (`openai`, `anthropic`, `aws`, `google`, `ollama`, `openrouter`), and pick a model per agent in setup.
+
+- **Gemini** uses the `google` extra and an [AI Studio](https://aistudio.google.com/apikey) key in `GEMINI_API_KEY`.
+- **Vertex** uses the `google` extra, a Google Cloud project and `gcloud auth application-default login`. It takes no API key.
+- **MLX** uses the `openai` extra and a server you start yourself: `mlx_lm.server --model <repo>`. `k0 doctor --live` proves that the model can call tools.
 
 ## Proof
 

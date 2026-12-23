@@ -6,6 +6,32 @@ Versioning: a stable release is `x.y.0`, and a patch release `x.y.z` with `z > 0
 
 ## [Unreleased]
 
+## [0.1.2-unstable] - 2026-12-23
+
+Modes and commands named after what they do, plus the Gemini API and MLX providers. Release notes: [docs/releases/0.1.2-unstable.md](docs/releases/0.1.2-unstable.md). Published on PyPI as `k0ntrol-cli` 0.1.2 (PyPI has no `-unstable` suffix) and tagged `v0.1.2`.
+
+### Added
+
+- **`product-research` mode** in `Shift+Tab`, which now visits `codebase-info`, `product-research`, `story-refinement` and `implement` ([#244](https://github.com/rubjpDev/k0ntrol/issues/244)).
+- **Gemini API provider** (`gemini`) with a Google AI Studio key ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **MLX provider** (`mlx`) for local models on Apple silicon, through a running `mlx_lm.server` ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **Price estimates** for the Gemini models setup offers. Vertex runs use the same Gemini API prices ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+
+### Changed
+
+- **Modes and commands** say what they do: `/ask` is `/codebase-info`, `/research` is `/product-research` and `/plan` is `/story-refinement`. The old commands still work, but help and completion no longer list them ([#244](https://github.com/rubjpDev/k0ntrol/issues/244)).
+- **The `chatty` agent** is `codebase-info`. An `agents.chatty` config key is read as `agents.codebase-info`, so existing configs keep working. `/klog` lists past `chatty` spend separately ([#244](https://github.com/rubjpDev/k0ntrol/issues/244)).
+- **PLANNER's "Q&A" rounds** are called story refinement, in `/triage` and Map decision tickets too ([#244](https://github.com/rubjpDev/k0ntrol/issues/244)).
+- **Vertex setup** asks for the Google Cloud project and location, offers current Gemini models, and points to `gcloud auth application-default login` instead of asking for a key ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **The `google` extra** needs `langchain-google-genai` 4.6.1 or newer ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+
+### Fixed
+
+- **Google rate limits and server errors** are retried instead of stopping the run ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **Mixed Google environments** are refused with the fix, instead of sending Gemini calls to Vertex or Vertex calls to a Gemini key ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **LM Studio calls** show a cost of 0 instead of an unknown one ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+- **Missing-extra hints** name the PyPI package, `k0ntrol-cli` ([#242](https://github.com/rubjpDev/k0ntrol/issues/242)).
+
 ## [0.1.1-unstable] - 2026-12-16
 
 A polish pass on the 0.1.0 UI and wording, tracked in [#218](https://github.com/rubjpDev/k0ntrol/issues/218). Release notes: [docs/releases/0.1.1-unstable.md](docs/releases/0.1.1-unstable.md). Published on PyPI as `k0ntrol-cli` 0.1.1 (PyPI has no `-unstable` suffix) and tagged `v0.1.1`.
@@ -84,6 +110,7 @@ The first stable release. k0 moves from a single-pass pipeline to a LangGraph wo
 - **GitHub is the only tracker.** GitLab, Linear and Jira are marked "coming soon" in setup.
 - **UI polish** from the 0.1.0 pass is tracked for 0.1.1 in [#215](https://github.com/rubjpDev/k0ntrol/issues/215).
 
-[Unreleased]: https://github.com/rubjpDev/k0ntrol/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/rubjpDev/k0ntrol/compare/v0.1.2...HEAD
+[0.1.2-unstable]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.2
 [0.1.1-unstable]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.1
 [0.1.0]: https://github.com/rubjpDev/k0ntrol/releases/tag/v0.1.0

@@ -9,6 +9,8 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
+The body lists every change to code outside the ticket's new files, shared helpers included.
+
 Use this template for writing the PR body:
 
 ```markdown

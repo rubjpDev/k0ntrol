@@ -21,7 +21,7 @@ from rich.panel import Panel
 from rich.text import Text
 from rich.theme import Theme
 
-from k0ntrol.events import RunHeader, clip, cost_parts
+from k0ntrol.events import RunHeader, clip, cost_parts, kind_command
 from k0ntrol.frontends.diffview import render_diff
 from k0ntrol.frontends import theme
 from k0ntrol.frontends.theme import BULLET, CHECK, CROSS, ELBOW, SPINNER_FRAMES
@@ -51,7 +51,7 @@ _GATE_TITLES = {
     "ci": "CI gate",
     "diff": "Diff gate",
     "limit_hit": "Limit hit",
-    "round": "Q&A round",
+    "round": "Story refinement round",
     "question_limit": "Question limit",
     "ticket": "Ticket gate",
     "seam": "Seam gate",
@@ -143,7 +143,7 @@ def _as_int(value: Any) -> int:
 def run_start_line(event: dict, width: int) -> Text:
     """``/implement #42 · Title``: the work, never the branch (#228). A
     free-form task shows quoted, cut to ``width``."""
-    line = Text.assemble((f"{BULLET} ", theme.ACCENT), f"/{event.get('run_kind', '?')}")
+    line = Text.assemble((f"{BULLET} ", theme.ACCENT), kind_command(event.get("run_kind", "?")))
     suffix = " (resumed)" if event.get("resumed") else ""
     shown = RunHeader.from_event(event).name()
     if shown:

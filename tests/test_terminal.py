@@ -213,8 +213,26 @@ def test_session_stats_sum_tokens_and_estimate_cost():
 def test_local_models_cost_nothing():
     from k0ntrol.pricing import estimate_cost
 
-    assert estimate_cost("ollama", "gpt-oss:20b", 5_000, 500) == 0.0
+    for provider in ("ollama", "lmstudio", "mlx"):
+        assert estimate_cost(provider, "gpt-oss:20b", 5_000, 500) == 0.0
     assert estimate_cost("anthropic", "unknown", 5_000, 500) is None
+
+
+@pytest.mark.parametrize(
+    "model, dollars",
+    [
+        ("gemini-4-hydrogen", 9.00),
+        ("gemini-helium", 9.00),
+        ("gemini-4-neon", 18.00),
+        ("gemini-4-carbon", 24.00),
+        ("gemini-3.5-flash-lite", 2.80),
+    ],
+)
+def test_gemini_models_are_priced(model, dollars):
+    """A million tokens each way, at Google's published prices (#242)."""
+    from k0ntrol.pricing import estimate_cost
+
+    assert estimate_cost("google_genai", model, 1_000_000, 1_000_000) == pytest.approx(dollars)
 
 
 def test_plain_text_chats_with_memory_and_a_bare_issue_number_works_it(tmp_path):
@@ -242,20 +260,20 @@ def test_small_costs_keep_four_decimals_and_each_question_reprints_its_agent():
     assert format_cost(0.0012) == "$0.0012"
     assert format_cost(0.27) == "$0.27"
     ui, console = terminal(["first?", "second?"])
-    chatty = {"kind": "tool", "agent": "chatty", "tool": "grep", "ok": True}
+    codebase_info = {"kind": "tool", "agent": "codebase-info", "tool": "grep", "ok": True}
     for _ in range(2):
         ui.read()
-        ui.event(chatty)
-    assert console.export_text().count("CHATTY") == 2
+        ui.event(codebase_info)
+    assert console.export_text().count("CODEBASE-INFO") == 2
 
 
 def test_the_mode_turns_plain_text_into_its_command():
     from k0ntrol.frontends.terminal import as_command
 
-    assert as_command("chat", "what is x?") == "what is x?"
-    assert as_command("plan", "add is_even") == "/plan add is_even"
+    assert as_command("codebase-info", "what is x?") == "what is x?"
+    assert as_command("story-refinement", "add is_even") == "/story-refinement add is_even"
     assert as_command("implement", "/status") == "/status"
-    assert as_command("plan", "/implement fix the slug") == "/implement fix the slug"
+    assert as_command("story-refinement", "/implement fix the slug") == "/implement fix the slug"
 
 
 def test_with_an_editor_the_prompt_is_the_box(tmp_path):
@@ -268,7 +286,7 @@ def test_with_an_editor_the_prompt_is_the_box(tmp_path):
     prompt = Prompt(console, commands=COMMANDS, tty=False, read_input=lambda _: "")
     ui = Terminal(console, prompt, LiveRenderer(console, spinner=False), editor=editor)
 
-    assert ui.read() == "/plan hola"
+    assert ui.read() == "/product-research hola"
     assert "shift+tab mode" in ui.status_line()
 
 
@@ -301,10 +319,10 @@ def test_status_rows_show_the_route_and_the_effort_sent():
 
     init = recording_init([], profiles={"any": {"reasoning_effort_levels": ["high"]}})
     config = {"agents": {"planner": {"provider": "anthropic", "model": "m", "effort": "high"},
-                         "chatty": {"provider": "ollama", "model": "h"}}}
+                         "codebase-info": {"provider": "ollama", "model": "h"}}}
     rows = dict(_status_rows(config, Path("/r"), init))
     assert rows["planner"] == "anthropic/m · provider default · effort high"
-    assert rows["chatty"] == "ollama/h · http://localhost:11434 · effort none"
+    assert rows["codebase-info"] == "ollama/h · http://localhost:11434 · effort none"
 
 
 def test_welcome_draws_the_project_service_badges_at_the_terminal_width():
@@ -340,34 +358,40 @@ def test_the_session_hands_the_project_services_to_the_welcome(tmp_path):
 def test_the_new_modes_turn_plain_text_and_refs_into_their_command():
     from k0ntrol.frontends.terminal import as_command
 
-    assert as_command("plan", "add billing") == "/plan add billing"
+    assert as_command("story-refinement", "add billing") == "/story-refinement add billing"
     assert as_command("implement", "add is_even") == "/implement add is_even"
-    assert as_command("plan", "#12") == "/plan #12"
+    assert as_command("story-refinement", "#12") == "/story-refinement #12"
     assert as_command("implement", "#12") == "/implement #12"
-    assert as_command("chat", "#12") == "#12"
-    assert as_command("plan", "/research why") == "/research why"
+    assert as_command("codebase-info", "#12") == "#12"
+    assert as_command("story-refinement", "/product-research why") == "/product-research why"
 
 
-def test_shift_tab_cycles_chat_plan_and_implement_and_the_box_shows_it():
+def test_shift_tab_cycles_the_four_modes_and_the_box_shows_them():
     from k0ntrol.frontends.editor import LineEditor
 
-    keys = iter(["shift_tab", *"a", "enter", "shift_tab", *"b", "enter", "shift_tab", *"c", "enter"])
+    keys = iter([key for text in "abcd" for key in ("shift_tab", text, "enter")])
     console = Console(file=io.StringIO(), record=True, width=80, color_system=None)
     editor = LineEditor(console.file, read_key=lambda: next(keys), commands=COMMANDS,
                         width=lambda: 80, color=False)
     prompt = Prompt(console, commands=COMMANDS, tty=False, read_input=lambda _: "")
     ui = Terminal(console, prompt, LiveRenderer(console, spinner=False), editor=editor)
 
-    assert [ui.read(), ui.read(), ui.read()] == ["/plan a", "/implement b", "c"]
+    assert [ui.read() for _ in range(4)] == [
+        "/product-research a", "/story-refinement b", "/implement c", "d"
+    ]
     drawn = console.file.getvalue()
-    assert "╭─ plan" in drawn and "╭─ implement" in drawn
+    for mode in ("codebase-info", "product-research", "story-refinement", "implement"):
+        assert f"╭─ {mode} " in drawn
 
 
 def test_completion_and_help_cover_the_new_commands():
     from k0ntrol.frontends.prompt import complete_command
 
-    assert complete_command("/pl", COMMANDS) == ["/plan"]
-    assert complete_command("/re", COMMANDS) == ["/research"]
+    assert complete_command("/co", COMMANDS) == ["/codebase-info", "/config"]
+    assert complete_command("/pr", COMMANDS) == ["/product-research"]
+    assert complete_command("/sto", COMMANDS) == ["/story-refinement"]
+    for alias in ("/ask", "/research", "/plan"):  # they work, unlisted (#244)
+        assert complete_command(alias, COMMANDS) == []
     assert complete_command("/tr", COMMANDS) == ["/triage"]
 
 
@@ -379,7 +403,7 @@ def test_completion_and_help_cover_the_new_commands():
         ("seam", ("ok", "redo"), ["Approve the seams", "Send back to IMPLEMENTER with feedback"]),
         ("outcome", ("ok", "redo"), ["Apply the triage outcome", "Redraft it with feedback"]),
         ("question_limit", ("end", "handoff", "continue"),
-         ["End the plan as is", "Hand off the open questions to /research", "Continue for 10 more"]),
+         ["End the plan as is", "Hand off the open questions to /product-research", "Continue for 10 more"]),
         ("question_limit", ("end", "continue"), ["End the plan as is", "Continue for 10 more"]),
         ("review", ("ok", "redo", "plan"),
          ["Approve: mark the change ready", "Send back to IMPLEMENTER with feedback",
@@ -419,8 +443,8 @@ def test_an_answer_streams_as_one_block_across_its_model_calls():
     """A model or tool event inside the answer does not start a new ⏺ (#205)."""
     ui, console = terminal([])
     ui.stream("The answer is ")
-    ui.event({"kind": "model", "agent": "chatty", "ok": True})
-    ui.event({"kind": "tool", "agent": "chatty", "tool": "read_file", "ok": True})
+    ui.event({"kind": "model", "agent": "codebase-info", "ok": True})
+    ui.event({"kind": "tool", "agent": "codebase-info", "tool": "read_file", "ok": True})
     ui.stream("forty-two.")
     text = console.export_text()
     assert text.count("⏺") == 1

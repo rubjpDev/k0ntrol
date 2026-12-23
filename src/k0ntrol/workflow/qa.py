@@ -1,4 +1,4 @@
-"""The Q&A round machinery ``/plan``'s Q&A definition and ``/research
+"""The question-round machinery ``/story-refinement`` and ``/product-research
 #<n>``'s Q&A decision tickets share (#120, #125).
 
 A round is one fresh agent run's numbered questions — each with its
@@ -20,7 +20,7 @@ DEFAULT_MAX_ROUND_QUESTIONS = 7
 def make_round_gate(ctx: RunContext) -> Callable[[dict], dict]:
     """The round gate: the round's numbered questions, each with its
     recommended answer; the human's one line answers the whole round and
-    joins the Q&A every later agent run sees. Free text, so the gate
+    joins the question rounds every later agent run sees. Free text, so the gate
     takes any line — ``_check_decision`` only polices listed answers.
     """
 
@@ -51,7 +51,7 @@ def _questions(result, cap: int) -> list[dict]:
     answers by are always ``1..n`` whatever the model emitted.
 
     PLANNER's other outputs (Spec, TicketList) carry no questions:
-    answering early ends the Q&A like an empty round.
+    answering early ends the rounds like an empty one.
     """
     questions = getattr(result.structured_response, "questions", None) or []
     return [

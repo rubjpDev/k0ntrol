@@ -1,3 +1,4 @@
+import pytest
 import yaml
 
 from k0ntrol.cli import main
@@ -207,7 +208,7 @@ def test_anthropic_provider_flag_writes_claude_defaults_to_user_config(tmp_path)
         "effort": "medium",
     }
     assert cfg["agents"]["reviewer"]["model"] == "claude-opus-5-5"
-    for name in ("chatty",):
+    for name in ("codebase-info",):
         assert "effort" not in cfg["agents"][name]
     for name in ("bulk_read", "reflect"):
         entry = cfg["helpers"][name]
@@ -220,7 +221,7 @@ def test_init_maps_only_supported_agents_onto_their_tiers(tmp_path):
     code, _ = init_lines(tmp_path, tracker="github", provider="anthropic")
     assert code == 0
     cfg = read_user_config(tmp_path / "home")
-    assert set(cfg["agents"]) == {"planner", "researcher", "implementer", "reviewer", "chatty"}
+    assert set(cfg["agents"]) == {"planner", "researcher", "implementer", "reviewer", "codebase-info"}
     assert cfg["agents"]["planner"] == {
         "provider": "anthropic",
         "model": "claude-opus-5-5",
@@ -262,7 +263,7 @@ def test_openai_init_asks_one_model_per_tier(tmp_path):
     for name in ("planner", "researcher", "reviewer"):
         assert cfg["agents"][name]["model"] == "gpt-x-strong"
     assert cfg["agents"]["implementer"]["model"] == "gpt-x-mid"
-    assert cfg["agents"]["chatty"]["model"] == "gpt-x-light"
+    assert cfg["agents"]["codebase-info"]["model"] == "gpt-x-light"
     assert cfg["helpers"]["bulk_read"]["model"] == "gpt-x-light"
     assert cfg["helpers"]["reflect"]["model"] == "gpt-x-light"
 
@@ -291,6 +292,58 @@ def test_ollama_init_offers_only_installed_tool_capable_models(tmp_path):
     assert cfg["agents"]["planner"]["model"] == "qwen3:8b"
     assert cfg["agents"]["implementer"]["model"] == "mistral"
     assert cfg["agents"]["implementer"]["provider"] == "ollama"
+
+
+ROSTER = {"planner", "researcher", "implementer", "reviewer", "codebase-info"}
+
+
+@pytest.mark.parametrize("provider", ["gemini", "vertex"])
+def test_google_init_writes_a_full_roster_from_the_shared_table(tmp_path, provider):
+    code, _ = init_lines(tmp_path, tracker="github", provider=provider)
+
+    assert code == 0
+    cfg = read_user_config(tmp_path / "home")
+    assert set(cfg["agents"]) == ROSTER
+    assert set(cfg["helpers"]) == {"bulk_read", "reflect"}
+    assert cfg["agents"]["planner"] == {
+        "provider": provider, "model": "gemini-helium", "effort": "high"}
+    assert cfg["agents"]["implementer"] == {
+        "provider": provider, "model": "gemini-helium", "effort": "medium"}
+    assert cfg["helpers"]["reflect"] == {
+        "provider": provider, "model": "gemini-3.5-flash-lite"}
+
+
+def test_mlx_init_writes_a_full_roster_from_the_servers_list(tmp_path):
+    urls = []
+
+    def fetch(url, payload=None):
+        urls.append(url)
+        return {"data": [{"id": "qwen"}, {"id": "llama"}]}
+
+    code, lines = init_lines(
+        tmp_path, tracker="github", provider="mlx",
+        read_line=scripted("1", "2", "1"), fetch=fetch,
+    )
+
+    assert code == 0
+    assert urls == ["http://localhost:8080/v1/models"]
+    cfg = read_user_config(tmp_path / "home")
+    assert set(cfg["agents"]) == ROSTER
+    assert cfg["agents"]["planner"] == {"provider": "mlx", "model": "qwen"}
+    assert cfg["agents"]["implementer"] == {"provider": "mlx", "model": "llama"}
+    assert "provider 'mlx' needs no credential env var" in lines
+
+
+def test_mlx_init_down_or_empty_shows_the_start_command(tmp_path):
+    def down(url, payload=None):
+        raise ConnectionError("refused")
+
+    for fetch in (down, lambda url, payload=None: {"data": []}):
+        code, lines = init_lines(tmp_path, tracker="github", provider="mlx", fetch=fetch)
+        out = "\n".join(lines)
+        assert code == 1
+        assert "mlx_lm.server --model <repo>" in out
+        assert "tool-capable" not in out
 
 
 def test_ollama_init_fails_when_the_server_cannot_be_reached(tmp_path):
@@ -370,7 +423,7 @@ def test_init_prints_extra_env_var_doctor_and_langfuse(tmp_path):
     code, lines = init_lines(tmp_path, tracker="github", provider="anthropic")
     assert code == 0
     out = "\n".join(lines)
-    assert "k0ntrol[anthropic]" in out
+    assert "k0ntrol-cli[anthropic]" in out
     assert "ANTHROPIC_API_KEY" in out
     assert "run `k0 doctor`" in out
     assert "Langfuse" in out and "source code" in out
@@ -389,7 +442,7 @@ def test_ollama_init_prints_the_extra_and_no_required_env_var(tmp_path):
     )
     assert code == 0
     out = "\n".join(lines)
-    assert "k0ntrol[ollama]" in out
+    assert "k0ntrol-cli[ollama]" in out
     assert "run `k0 doctor`" in out
     assert "API_KEY" not in out
 
@@ -523,7 +576,7 @@ def test_model_menu_retries_an_unlisted_answer(tmp_path):
 def test_text_model_question_requires_a_name(tmp_path):
     answers = scripted("", "gpt-x", "gpt-y", "gpt-z")
     code, lines = init_lines(
-        tmp_path, tracker="github", provider="vertex", read_line=answers
+        tmp_path, tracker="github", provider="openai", read_line=answers
     )
     assert code == 0
     assert "a model name is required" in "\n".join(lines)
@@ -582,3 +635,16 @@ def test_cli_init_accepts_tracker_and_provider_flags(
     )
     assert cfg["agents"]["reviewer"]["model"] == "claude-opus-5-5"
 
+
+def test_init_on_an_old_user_config_leaves_only_the_new_agent_key(tmp_path):
+    user_dir = tmp_path / "home" / ".k0ntrol"
+    user_dir.mkdir(parents=True)
+    (user_dir / "config.yaml").write_text(
+        "agents:\n  chatty: {model_calls: 30}\n", encoding="utf-8"
+    )
+    code, _ = init_lines(tmp_path, tracker="github", provider="anthropic")
+    assert code == 0
+    agents = read_user_config(tmp_path / "home")["agents"]
+    assert "chatty" not in agents
+    assert agents["codebase-info"]["model_calls"] == 30
+    assert agents["codebase-info"]["provider"] == "anthropic"

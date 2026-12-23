@@ -208,7 +208,7 @@ def test_unknown_provider_in_the_providers_map_is_a_warning():
 def test_missing_extra_is_an_error_naming_the_extra():
     checks = free_checks(anthropic_cfg(), importable=lambda module: False)
     assert any(
-        c.status == "error" and 'uv tool install "k0ntrol[anthropic]"' in c.detail
+        c.status == "error" and 'uv tool install "k0ntrol-cli[anthropic]"' in c.detail
         for c in checks
     )
 
@@ -222,7 +222,7 @@ def test_missing_required_credential_is_an_error_naming_only_the_var():
 def openai_cfg():
     return cfg_with(
         agent_entries={"planner": {"provider": "openai", "model": "gpt-6-luna"},
-                       "chatty": {"provider": "openai", "model": "gpt-6-luna"}},
+                       "codebase-info": {"provider": "openai", "model": "gpt-6-luna"}},
         helpers={"reflect": {"provider": "openai", "model": "gpt-6-luna"}},
     )
 
@@ -242,11 +242,51 @@ def test_a_langchain_credential_error_maps_to_k0s_own_message():
     def langchain_init(model, **kwargs):
         raise ValueError("Missing credentials. Please pass an `api_key`")
 
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "openai_compatible", "model": "m"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "openai_compatible", "model": "m"}})
     checks = free_checks(cfg, environ={}, init=langchain_init)
 
     details = [c.detail for c in errors(checks)]
     assert details == ["cannot build model: OPENAI_COMPATIBLE_API_KEY is not set"]
+
+
+def test_a_missing_gemini_key_is_one_error_naming_the_variable():
+    cfg = cfg_with(agent_entries={
+        "planner": {"provider": "gemini", "model": "gemini-helium"},
+        "codebase-info": {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
+    })
+    checks = free_checks(cfg, environ={})
+
+    assert [c.detail for c in errors(checks)] == [
+        "Gemini key missing: export GEMINI_API_KEY=…"
+    ]
+
+
+@pytest.mark.parametrize(
+    "provider, environ",
+    [
+        ("gemini", {"GEMINI_API_KEY": "x", "GOOGLE_GENAI_USE_VERTEXAI": "true"}),
+        ("vertex", {"GEMINI_API_KEY": "x"}),
+    ],
+)
+def test_an_ambiguous_google_environment_reaches_the_user_unchanged(provider, environ):
+    from k0ntrol.providers import ProviderError, build_chat_model
+
+    cfg = cfg_with(agent_entries={"coder": {"provider": provider, "model": "m"}})
+    with pytest.raises(ProviderError) as refused:
+        build_chat_model(cfg, cfg["agents"]["coder"], init=recording_init([]), environ=environ)
+
+    (error,) = errors(free_checks(cfg, environ=environ))
+    assert error.detail == f"cannot build model: {refused.value}"
+
+
+def test_vertex_without_credentials_says_how_to_log_in():
+    def google_init(model, **kwargs):
+        raise RuntimeError("Your default credentials were not found.")
+
+    cfg = cfg_with(agent_entries={"coder": {"provider": "vertex", "model": "m"}})
+    (error,) = errors(free_checks(cfg, environ={}, init=google_init))
+
+    assert "gcloud auth application-default login" in error.detail
 
 
 def test_cloud_chain_without_env_hints_is_a_warning_not_an_error():
@@ -423,7 +463,7 @@ def test_ollama_model_with_tools_capability_is_ok():
 
 
 def test_lmstudio_unreachable_is_an_error():
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m"}})
 
     def fetch(url, payload=None):
         raise ConnectionError("refused")
@@ -436,7 +476,7 @@ def test_lmstudio_unreachable_is_an_error():
 
 
 def test_lmstudio_model_not_loaded_is_an_error():
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m1"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m1"}})
 
     def fetch(url, payload=None):
         return {"data": [{"id": "other-model"}]}
@@ -449,7 +489,7 @@ def test_lmstudio_model_not_loaded_is_an_error():
 
 
 def test_lmstudio_loaded_model_is_ok_but_tool_calling_warns():
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m1"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m1"}})
 
     def fetch(url, payload=None):
         return {"data": [{"id": "m1"}]}
@@ -459,6 +499,57 @@ def test_lmstudio_loaded_model_is_ok_but_tool_calling_warns():
         c.name == "provider lmstudio" and c.status == "ok" for c in checks
     )
     assert any(c.status == "warning" and "--live" in c.detail for c in checks)
+
+
+def mlx_checks(fetch):
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "mlx", "model": "qwen"}})
+    return [c for c in free_checks(cfg, fetch=fetch) if c.name == "provider mlx"]
+
+
+def test_mlx_down_is_an_error_with_the_start_command():
+    def fetch(url, payload=None):
+        raise ConnectionError("refused")
+
+    (error,) = errors(mlx_checks(fetch))
+    assert "not reachable at http://localhost:8080/v1" in error.detail
+    assert "mlx_lm.server --model <repo>" in error.detail
+
+
+def test_a_listed_mlx_model_is_ok():
+    checks = mlx_checks(lambda url, payload=None: {"data": [{"id": "qwen"}]})
+
+    assert errors(checks) == warnings(checks) == []
+    assert any("qwen" in c.detail for c in checks)
+
+
+def test_an_unlisted_mlx_model_only_warns():
+    """The server tries to load it on the first call (#242)."""
+    checks = mlx_checks(lambda url, payload=None: {"data": [{"id": "other"}]})
+
+    assert errors(checks) == []
+    (warning,) = warnings(checks)
+    assert "'qwen'" in warning.detail and "first call" in warning.detail
+
+
+def test_lmstudio_results_keep_their_exact_wording():
+    cfg = cfg_with(agent_entries={
+        "planner": {"provider": "lmstudio", "model": "m1"},
+        "codebase-info": {"provider": "lmstudio", "model": "m2"},
+    })
+    checks = free_checks(cfg, fetch=lambda url, payload=None: {"data": [{"id": "m1"}]})
+
+    assert [(c.status, c.detail) for c in checks if c.name == "provider lmstudio"][-3:] == [
+        ("ok", "reachable at http://localhost:1234/v1"),
+        ("ok", "m1 is loaded"),
+        ("error", "model 'm2' is not loaded in LM Studio"),
+    ]
+
+    def down(url, payload=None):
+        raise ConnectionError("refused")
+
+    assert "not reachable at http://localhost:1234/v1: refused" in [
+        c.detail for c in free_checks(cfg, fetch=down)
+    ]
 
 
 # --- services: the non-model checks a command path asks for (#179) -------------
@@ -532,7 +623,7 @@ def test_live_makes_one_call_per_distinct_provider_model():
         agent_entries={
             "coder": {"provider": "anthropic", "model": "claude-x"},
             "reviewer": {"provider": "anthropic", "model": "claude-x"},
-            "chatty": {"provider": "anthropic", "model": "claude-y"},
+            "codebase-info": {"provider": "anthropic", "model": "claude-y"},
         },
     )
     checks = live_checks(cfg, init)
@@ -611,7 +702,7 @@ def with_user_config(monkeypatch, tmp_path):
     home = tmp_path / "home"
     (home / ".k0ntrol").mkdir(parents=True)
     (home / ".k0ntrol" / "config.yaml").write_text(
-        "agents:\n  chatty: {provider: anthropic, model: claude-x}\n")
+        "agents:\n  codebase-info: {provider: anthropic, model: claude-x}\n")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(tmp_path)
 
@@ -693,7 +784,7 @@ def test_each_model_reports_its_route_and_the_effort_sent():
     cfg = cfg_with(
         agent_entries={
             "coder": {"provider": "anthropic", "model": "claude-x", "effort": "high"},
-            "chatty": {"provider": "ollama", "model": "qwen3:8b"},
+            "codebase-info": {"provider": "ollama", "model": "qwen3:8b"},
         },
         providers={"ollama": {"base_url": "http://box:11434"}},
     )
@@ -704,8 +795,8 @@ def test_each_model_reports_its_route_and_the_effort_sent():
     assert "anthropic/claude-x" in details["agents.coder"]
     assert "provider default" in details["agents.coder"]
     assert "effort high" in details["agents.coder"]
-    assert "http://box:11434" in details["agents.chatty"]
-    assert "effort none" in details["agents.chatty"]
+    assert "http://box:11434" in details["agents.codebase-info"]
+    assert "effort none" in details["agents.codebase-info"]
 
 
 def test_a_dropped_effort_reads_as_not_sent():

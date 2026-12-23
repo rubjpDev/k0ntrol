@@ -1775,6 +1775,72 @@ def test_the_task_run_reaches_its_seam_without_gh_or_a_search_key(tmp_path):
     assert isinstance(result, Pending) and result.gate == "seam"
 
 
+# --- every entry point on the Gemini and MLX providers (#242) -----------------------
+
+
+def provider_cfg(provider):
+    cfg = implement_cfg()
+    cfg["agents"]["implementer"].update(provider=provider, model="m-1")
+    return cfg
+
+
+def test_implement_on_gemini_without_a_key_is_refused_before_any_model_call(tmp_path):
+    git_repo(tmp_path)
+    check = doctor_seam(environ={})
+
+    with pytest.raises(RunRefused, match="Gemini key missing: export GEMINI_API_KEY=…"):
+        run_implement(tmp_path, provider_cfg("gemini"), check=check)
+
+    assert events(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "provider, model_provider", [("gemini", "google_genai"), ("mlx", "openai")]
+)
+def test_a_paused_run_resumes_with_the_model_rebuilt_from_config(
+    tmp_path, provider, model_provider
+):
+    git_repo(tmp_path)
+    cfg = provider_cfg(provider)
+    pending = run_implement(tmp_path, cfg, seams_model())
+    assert isinstance(pending, Pending) and pending.gate == "seam"
+    built = []
+
+    def init(model, *, model_provider=None, **kwargs):
+        built.append((model, model_provider))
+        return builder_model()
+
+    result = resume(pending.run, "ok", root=tmp_path, cfg=cfg, init=init)
+
+    assert isinstance(result, Pending) and result.gate == "diff"
+    assert built == [("m-1", model_provider)]
+
+
+@pytest.mark.parametrize("provider", ["gemini", "mlx"])
+def test_abandoning_a_run_makes_no_model_call(tmp_path, provider):
+    git_repo(tmp_path)
+    model = seams_model()
+    pending = run_implement(tmp_path, provider_cfg(provider), model)
+    assert isinstance(pending, Pending)
+
+    abandon(pending.run, root=tmp_path)
+
+    assert len(model.invocations) == 1  # the seam proposal, nothing after
+    with pytest.raises(RunRefused, match="no run"):
+        resume(pending.run, "ok", root=tmp_path, cfg=provider_cfg(provider), init=models_init())
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini", "mlx"])
+def test_a_task_run_starts_in_a_dirty_tree_on_every_provider(tmp_path, provider):
+    git_repo(tmp_path)
+    (tmp_path / "README.md").write_text("mine\n", encoding="utf-8")
+
+    result = run_implement(tmp_path, provider_cfg(provider), seams_model())
+
+    assert isinstance(result, Pending) and result.gate == "seam"
+    assert (tmp_path / "README.md").read_text(encoding="utf-8") == "mine\n"
+
+
 def test_the_item_run_gates_on_github_and_refuses_before_mutating(tmp_path):
     """``/implement #<n>`` is a tracker/push flow: unavailable ``gh``
     refuses it at the doctor gate, before the tracker is touched (#179)."""

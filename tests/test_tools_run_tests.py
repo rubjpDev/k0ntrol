@@ -72,6 +72,14 @@ def test_scrubbed_env_removes_suffixes_and_vendor_names():
     assert scrubbed == {"PLAIN": "4"}
 
 
+def test_scrubbed_env_removes_the_google_routing_variables():
+    assert scrubbed_env({
+        "GOOGLE_CLOUD_LOCATION": "global",
+        "GOOGLE_GENAI_USE_VERTEXAI": "true",
+        "PLAIN": "4",
+    }) == {"PLAIN": "4"}
+
+
 def test_run_command_times_out_and_a_timeout_is_red(root):
     result = run_command(
         [sys.executable, "-c", "import time; time.sleep(30)"],

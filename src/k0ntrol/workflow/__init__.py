@@ -2,7 +2,7 @@
 
 The run module is the seam between the REPL and the graphs
 (``k0ntrol.workflow`` exposes ``start``/``resume`` and the ``Result``
-types). #102 ships the LangGraph pivot: ``/plan``, ``/research``,
+types). #102 ships the LangGraph pivot: ``/story-refinement``, ``/product-research``,
 ``/implement`` and ``/triage``.
 """
 

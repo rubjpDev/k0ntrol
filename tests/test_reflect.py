@@ -24,7 +24,7 @@ from k0ntrol.memory.session import (
 def test_run_reflect_stores_facts_from_the_helper_reply(tmp_path):
     transcript = tmp_path / ".k0-mem" / "sessions" / "run.txt"
     transcript.parent.mkdir(parents=True, exist_ok=True)
-    transcript.write_text("/ask how does checkout work\n", encoding="utf-8")
+    transcript.write_text("/codebase-info how does checkout work\n", encoding="utf-8")
     seen = {}
 
     def fake_invoke(prompt):
@@ -314,7 +314,7 @@ def test_finish_reflects_ask_turns_once(tmp_path):
     calls = []
     reflector = Reflector(
         root=tmp_path,
-        transcript=_transcript(tmp_path, "/ask what\nanswer\n"),
+        transcript=_transcript(tmp_path, "/codebase-info what\nanswer\n"),
         cfg={},
         reflect=_recording_reflect(calls),
     )
@@ -339,14 +339,14 @@ def test_a_run_reflect_covers_earlier_ask_turns(tmp_path):
     calls = []
     reflector = Reflector(
         root=tmp_path,
-        transcript=_transcript(tmp_path, "/ask one\n/implement two\nrun done\n"),
+        transcript=_transcript(tmp_path, "/codebase-info one\n/implement two\nrun done\n"),
         cfg={},
         reflect=_recording_reflect(calls),
     )
     reflector.ask_turn()
     reflector.after_run("run-1")
     reflector.finish()
-    # the run's reflect already read the /ask lines; nothing new at /quit
+    # the run's reflect already read the /codebase-info lines; nothing new at /quit
     assert len(calls) == 1
 
 
@@ -402,7 +402,7 @@ def test_reflector_model_events_carry_the_run_they_reflect_on(tmp_path):
 
 
 def test_finish_reflect_uses_the_chat_scope(tmp_path):
-    transcript = _transcript(tmp_path, "/ask q\na\n")
+    transcript = _transcript(tmp_path, "/codebase-info q\na\n")
     model = FakeChatModel(
         messages=[
             AIMessage(
@@ -717,7 +717,7 @@ def test_a_chat_reflect_calls_reach_the_chat_trace(tmp_path, monkeypatch):
     made = []
     reflector = Reflector(
         root=tmp_path,
-        transcript=_transcript(tmp_path, "/ask q\na\n"),
+        transcript=_transcript(tmp_path, "/codebase-info q\na\n"),
         cfg={},
         reflect=_recording_reflect([]),
         tracing=_tracing(made),

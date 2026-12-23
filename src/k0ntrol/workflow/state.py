@@ -33,9 +33,9 @@ class RunState(TypedDict, total=False):
     # The work item a ``#<n>`` run carries, its branch and gates.
     item_ref: str | None  # the issue number (None until a gate publishes)
     item_title: str
-    item_url: str  # the published spec's URL (/plan, #228)
+    item_url: str  # the published spec's URL (/story-refinement, #228)
     branch: str  # k0/<n>-<slug>
-    spec_attempts: int  # spec-drafting runs so far (/plan's draft)
+    spec_attempts: int  # spec-drafting runs so far (/story-refinement's draft)
     spec_approved: bool  # the human ok'd the draft at the spec gate
     spec_rejections: list[str]  # earlier spec-gate feedback, for the comment
     spec_feedback: str | None  # the feedback of the last spec-gate reject
@@ -94,22 +94,23 @@ class RunState(TypedDict, total=False):
     recoveries: int  # human-approved slice recoveries so far
     recovery_route: str  # the recovery gate's decision: a node name
 
-    # /plan (#120): the Q&A definition — PLANNER's rounds of numbered
+    # /story-refinement (#120) — PLANNER's rounds of numbered
     # questions, each round answered by the human in one line. #121:
     # once a round holds no questions PLANNER drafts the Spec under its
     # own brief, and the spec gate decides ok / redo. #127: the
     # question-limit gate at max_questions — end as is, hand off to
-    # /research, or continue for 10 more.
+    # /product-research, or continue for 10 more.
     rounds: list[dict]  # answered rounds: {"questions": [...], "answer": str}
     questions: list[dict]  # the open round's questions (the gate's detail)
     planner_attempts: int  # PLANNER runs so far
     max_round_questions: int  # how many questions one round may hold
-    max_questions: int  # how many questions the whole Q&A may ask
+    max_questions: int  # how many questions one story refinement may ask
     question_limit_route: str  # the limit gate's decision: spec | publish_map | round_gate
     spec: dict | None  # the Spec draft at the spec gate (plain dict)
-    decided_map: bool  # /plan #<n> on a decided Map (#126): no Q&A, straight to the draft
+    # /story-refinement #<n> on a decided Map (#126): no question rounds, straight to the draft
+    decided_map: bool
 
-    # /plan #122: the approved spec cut into tickets — the first, made
+    # /story-refinement #122: the approved spec cut into tickets — the first, made
     # in code, records the glossary and ADR changes and blocks the rest.
     ticket_size: str  # small | medium | large — a ticket's criteria cap
     tickets: list[dict] | None  # the breakdown at the ticket gate
@@ -120,12 +121,12 @@ class RunState(TypedDict, total=False):
     ticket_rejections: list[str]  # the feedback of each redo so far
     ticket_feedback: str | None  # the feedback the next breakdown gets
 
-    # /research (#124): PLANNER's charted map, then the published refs.
+    # /product-research (#124): PLANNER's charted map, then the published refs.
     map: dict | None  # the ChartedMap as a plain dict
     map_feedback: str | None  # the Map gate's redo feedback (#205)
     decision_refs: list[str]  # child work-item refs, one per decision
 
-    # /research #<n> (#125): the map's next unblocked decision ticket.
+    # /product-research #<n> (#125): the map's next unblocked decision ticket.
     decision: dict | None  # the picked child: ref, question, type, url
     finding: dict | None  # RESEARCHER's ResearchFinding as a plain dict
     proposal: str  # the proposed decision an ``ok`` at the gate takes

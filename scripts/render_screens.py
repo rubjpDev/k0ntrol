@@ -135,7 +135,7 @@ def _welcome_rich(console: Console) -> None:
     badges = service_badges(tracker="github", vcs="github", provider="anthropic")
     render_welcome(
         console,
-        version="0.1.1",
+        version="0.1.2",
         provider="anthropic",
         cwd="/workspace/k0ntrol",
         color=True,
@@ -148,7 +148,7 @@ def _welcome_rich(console: Console) -> None:
 
 def _welcome_dumb() -> str:
     banner = render_banner(
-        version="0.1.1",
+        version="0.1.2",
         provider="anthropic",
         cwd="/workspace/k0ntrol",
         color=False,

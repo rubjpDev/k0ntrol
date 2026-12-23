@@ -1,6 +1,6 @@
 [project]
 name = "k0ntrol-cli"
-version = "0.1.1"
+version = "0.1.2"
 description = "Local harness for coding agents: deterministic routing, TDD loop, human gates."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -30,7 +30,7 @@ openai = ["langchain-openai>=1.7.2,<2"]
 anthropic = ["langchain-anthropic>=1.7.6,<2"]
 openrouter = ["langchain-openrouter>=0.2.9,<1"]
 aws = ["langchain-aws>=1.9.0,<2"]
-google = ["langchain-google-genai>=4.4.2,<5"]
+google = ["langchain-google-genai>=4.6.1,<5"]
 langfuse = ["langfuse>=5.0.4,<6"]
 # The same OpenTelemetry pins langfuse 5.x needs, without langfuse itself.
 otel = [

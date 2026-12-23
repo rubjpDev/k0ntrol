@@ -28,13 +28,15 @@ from k0ntrol.frontends import theme
 from k0ntrol.frontends.theme import BULLET, background_from_env
 from k0ntrol.init_flow import (
     _CLAUDE_TIER_MODELS,
+    _GEMINI_TIER_MODELS,
     _TIER_EFFORT,
+    _TIER_MODELS,
     _TIER_ROSTER,
     _provider_base_url,
     _tier_of,
 )
 from k0ntrol.memory.layout import PROJECT_CONFIG_HEAD, init_project
-from k0ntrol.providers import REGISTRY, tool_calling_models
+from k0ntrol.providers import MLX_START, REGISTRY, VERTEX_LOGIN, tool_calling_models
 from k0ntrol.workflow.change import default_base_branch, origin_url
 
 _OTHER = "other…"
@@ -192,15 +194,17 @@ _PROVIDERS = [
     ("openai", "OpenAI API"),
     ("anthropic", "Anthropic API"),
     ("bedrock", "Amazon Bedrock"),
+    ("gemini", "Google Gemini API (AI Studio key)"),
     ("ollama", "Ollama (local)"),
-    ("openrouter", "OpenRouter (untested)"),
-    ("vertex", "Google Vertex (untested)"),
+    ("mlx", "MLX (local, Apple silicon)"),
+    ("openrouter", "OpenRouter"),
+    ("vertex", "Google Vertex"),
 ]
-_LOCAL_NAMES = {"ollama": "Ollama", "lmstudio": "LM Studio"}
+_LOCAL_NAMES = {"ollama": "Ollama", "lmstudio": "LM Studio", "mlx": "MLX"}
 _TIER_QUESTION = {
     "strong": "PLANNER, RESEARCHER and REVIEWER",
     "middle": "IMPLEMENTER",
-    "light": "CHATTY and helpers",
+    "light": "CODEBASE-INFO and helpers",
 }
 _CLAUDE_NAMES = {"strong": "Opus", "middle": "Sonnet", "light": "Haiku"}
 _BEDROCK_TESTED = {
@@ -214,10 +218,17 @@ _BEDROCK_PRESETS = [
     ("us.amazon.nova-pro-v1:0", "Amazon Nova Pro"),
     ("us.amazon.nova-lite-v1:0", "Amazon Nova Lite"),
 ]
+_GEMINI_PRESETS = [
+    ("gemini-helium", "Gemini Helium"),
+    ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
+    ("gemini-4-carbon", "Gemini 4 Carbon"),
+    ("gemini-4-neon", "Gemini 4 Neon"),
+    ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
+]
+_GEMINI_PAID_ONLY = ("gemini-4-carbon", "gemini-4-neon")
 _PLACEHOLDERS = {
     "openai": ["gpt-6.1-terra", "gpt-6-luna"],
     "openai_compatible": ["gpt-6.1-terra", "gpt-6-luna"],
-    "vertex": ["gemini-3-pro", "gemini-3-flash"],
 }
 _EFFORTS = [
     ("high", "High"),
@@ -226,6 +237,7 @@ _EFFORTS = [
     ("none", "Provider default (no effort)"),
 ]
 _REGIONS = [("us-east-1", "us-east-1"), ("us-west-2", "us-west-2"), ("eu-west-1", "eu-west-1")]
+_LOCATIONS = [("global", "global"), (_OTHER, "Another location…")]
 _KEY_CHOICES = [
     ("save", "Save an API key for k0 (stored in ~/.k0ntrol/credentials, readable only by you)"),
     ("env", "I set it myself (environment or credential chain)"),
@@ -303,19 +315,27 @@ def _default_lister(provider: str, base_url: str) -> list[str]:
 def _installed_models(
     provider: str, root: Path, console: Console, lister: Callable[[str, str], list[str]]
 ) -> list[str] | None:
-    """Installed tool-capable models of a local provider; None for the others."""
+    """The models a local provider offers; None for the others. MLX's list
+    says nothing about tool calling."""
     if provider not in _LOCAL_NAMES:
         return None
     name, base_url = _LOCAL_NAMES[provider], _provider_base_url(root, provider)
     try:
         models = list(lister(provider, base_url))
-        problem = f"{name} has no installed model that can call tools."
+        problem = (f"{name} lists no models." if provider == "mlx"
+                   else f"{name} has no installed model that can call tools.")
     except Exception:
         models, problem = [], f"{name} is not reachable at {base_url}."
     if not models:
         console.print(Text(f"  {problem}", style=theme.WARN))
-        console.print(Text(f"  Start {name} and pull a model that can call tools.", style=theme.DIM))
+        console.print(Text(f"  {_start_hint(provider)}", style=theme.DIM))
     return models
+
+
+def _start_hint(provider: str) -> str:
+    if provider == "mlx":
+        return f"Start it with: {MLX_START}"
+    return f"Start {_LOCAL_NAMES[provider]} and pull a model that can call tools."
 
 
 _HOW = "How should k0 pick the models?"
@@ -333,8 +353,9 @@ def _ask_tiers(prompt: Prompt, provider: str, installed: list[str] | None) -> di
 
 def _recommended(provider: str, installed: list[str] | None) -> dict[str, tuple[str, str]]:
     """Each tier's first model option, when the options are real models:
-    installed locally, Bedrock's tested ones or Claude's. Never placeholders."""
-    real = bool(installed) or provider == "bedrock" or provider in _CLAUDE_TIER_MODELS
+    installed locally, Bedrock's tested ones, Claude's or Gemini's. Never
+    placeholders."""
+    real = bool(installed) or provider in _TIER_MODELS
     if not real:
         return {}
     return {tier: _model_options(provider, tier, installed)[0] for tier in _TIER_ROSTER}
@@ -359,8 +380,9 @@ def _model_options(
         return [(model, model) for model in installed]
     if provider == "bedrock":
         return _bedrock_options(tier)
-    if provider in _CLAUDE_TIER_MODELS:
-        return _claude_options(provider, tier)
+    if provider in _TIER_MODELS:
+        claude = provider in _CLAUDE_TIER_MODELS
+        return (_claude_options if claude else _gemini_options)(provider, tier)
     return [(m, m) for m in _PLACEHOLDERS.get(provider, [])]
 
 
@@ -376,6 +398,17 @@ def _bedrock_options(tier: str) -> list[tuple[str, str]]:
     presets = _BEDROCK_PRESETS + _claude_options("bedrock", tier)
     tested = [preset for preset in presets if preset[0] == _BEDROCK_TESTED[tier]]
     return tested + [preset for preset in presets if preset not in tested]
+
+
+def _gemini_options(provider: str, tier: str) -> list[tuple[str, str]]:
+    """The tier's recommended model first. The paid tier is a Gemini API
+    notion: every Vertex call is billed."""
+    paid = _GEMINI_PAID_ONLY if provider == "gemini" else ()
+    options = [
+        (key, f"{label} (paid tier only)" if key in paid else label)
+        for key, label in _GEMINI_PRESETS
+    ]
+    return sorted(options, key=lambda option: option[0] != _GEMINI_TIER_MODELS[tier])
 
 
 def _ask_model(prompt: Prompt, tier: str, options: list[tuple[str, str]]) -> str:
@@ -397,11 +430,20 @@ def _ask_effort(prompt: Prompt, tier: str) -> str | None:
 
 
 def _ask_provider_settings(prompt: Prompt, provider: str) -> dict:
+    if provider == "vertex":
+        return {provider: {"params": _ask_vertex_params(prompt)}}
     if provider != "bedrock":
         return {}
     choice = prompt.choose("AWS region for Bedrock", [*_REGIONS, (_OTHER, "Another region…")])
     region = _ask_nonempty(prompt, "region") if choice == _OTHER else choice
     return {provider: {"params": {"region_name": region}}}
+
+
+def _ask_vertex_params(prompt: Prompt) -> dict:
+    project = _ask_nonempty(prompt, "Google Cloud project id")
+    choice = prompt.choose("Location for Vertex", _LOCATIONS)
+    location = _ask_nonempty(prompt, "location") if choice == _OTHER else choice
+    return {"project": project, "location": location}
 
 
 def _ask_credential(
@@ -411,6 +453,9 @@ def _ask_credential(
     provider: str,
     read_secret: Callable[[str], str],
 ) -> None:
+    if provider == "vertex":  # Application Default Credentials, never a key
+        console.print(Text(f"  Vertex uses your Google Cloud login: {VERTEX_LOGIN}", style=theme.DIM))
+        return
     names = REGISTRY[provider].credentials
     if not names or prompt.choose("API key", _KEY_CHOICES) != "save":
         return

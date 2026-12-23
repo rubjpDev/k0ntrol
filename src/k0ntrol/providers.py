@@ -3,8 +3,9 @@
 Each ``agents:``/``helpers:`` entry names a k0 provider from ``REGISTRY``;
 ``build_chat_model`` maps it onto ``init_chat_model`` with the registry
 defaults (per the provider research and ADR 0004): LM Studio is OpenAI on
-``localhost:1234``, Vertex is ``google_genai`` with ``vertexai=True``, Bedrock
-is ``bedrock_converse``, and Ollama gets a 64k ``num_ctx``. An entry's
+``localhost:1234``, MLX is OpenAI on ``localhost:8080``, Gemini and Vertex are
+``google_genai`` with ``vertexai`` off and on, Bedrock is ``bedrock_converse``,
+and Ollama gets a 64k ``num_ctx``. An entry's
 ``params`` override its provider's (``config.resolved_params``); secrets live
 in vendor env vars and credential chains, never in config.
 
@@ -40,11 +41,17 @@ from k0ntrol.search import (
 
 OLLAMA_BASE_URL = "http://localhost:11434"
 LMSTUDIO_BASE_URL = "http://localhost:1234/v1"
+MLX_BASE_URL = "http://localhost:8080/v1"
 OLLAMA_MIN_NUM_CTX = 65536
+# mlx_lm.server cuts replies at 512 tokens unless told otherwise. A cap, not
+# a reservation; ``params.max_tokens`` overrides it.
+MLX_MAX_TOKENS = 16384
+MLX_START = "mlx_lm.server --model <repo>"
 
 
 class ProviderError(Exception):
-    """Raised when a config entry names no provider in the registry."""
+    """Raised when a config entry cannot name one provider: it is not in the
+    registry, or the environment would send its calls to another one."""
 
 
 @dataclass(frozen=True)
@@ -70,8 +77,15 @@ REGISTRY: dict[str, ProviderSpec] = {
                      credentials=("LM_STUDIO_API_KEY",),
                      defaults={"base_url": LMSTUDIO_BASE_URL,
                                "api_key": "lm-studio",
-                               "stream_usage": True},
+                               "stream_usage": True,
+                               "metadata": {"ls_provider": "lmstudio"}},
                      api_key_env="LM_STUDIO_API_KEY"),
+        ProviderSpec("mlx", "openai", "openai", "langchain_openai",
+                     defaults={"base_url": MLX_BASE_URL,
+                               "api_key": "mlx",
+                               "stream_usage": True,
+                               "max_tokens": MLX_MAX_TOKENS,
+                               "metadata": {"ls_provider": "mlx"}}),
         ProviderSpec("openai", "openai", "openai", "langchain_openai",
                      credentials=("OPENAI_API_KEY",),
                      credentials_required=True,
@@ -88,6 +102,11 @@ REGISTRY: dict[str, ProviderSpec] = {
         ProviderSpec("bedrock", "bedrock_converse", "aws", "langchain_aws",
                      credentials=("AWS_ACCESS_KEY_ID", "AWS_BEARER_TOKEN_BEDROCK",
                                   "AWS_PROFILE", "AWS_DEFAULT_PROFILE")),
+        ProviderSpec("gemini", "google_genai", "google", "langchain_google_genai",
+                     credentials=("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+                     credentials_required=True,
+                     defaults={"vertexai": False},
+                     api_key_env="GEMINI_API_KEY"),
         ProviderSpec("vertex", "google_genai", "google", "langchain_google_genai",
                      credentials=("GOOGLE_APPLICATION_CREDENTIALS",
                                   "GOOGLE_GENAI_USE_VERTEXAI",
@@ -98,7 +117,7 @@ REGISTRY: dict[str, ProviderSpec] = {
 
 # Providers checked through a local server or an unverifiable base URL; for
 # these ``model.profile.tool_calling`` is skipped in favour of server probes.
-_LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "openai_compatible"})
+_LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "mlx", "openai_compatible"})
 
 
 def provider_spec(name: str) -> ProviderSpec:
@@ -134,12 +153,43 @@ def build_chat_model(cfg: dict, entry: dict, *,
     """
     spec = provider_spec(entry["provider"])
     kwargs = model_kwargs(cfg, entry, environ=environ)
+    _refuse_ambiguous_google(spec.name, kwargs, os.environ if environ is None else environ)
     model = init(entry["model"], model_provider=spec.model_provider, **kwargs)
     effort = entry.get("effort")
     if effort and supports_effort(getattr(model, "profile", None), effort):
         kwargs.update(_effort_kwargs(entry["provider"], effort))
         model = init(entry["model"], model_provider=spec.model_provider, **kwargs)
     return model
+
+
+def _refuse_ambiguous_google(
+    provider: str, kwargs: Mapping[str, Any], environ: Mapping[str, str]
+) -> None:
+    """Refuse an environment that makes the Google SDK swap Gemini and Vertex.
+
+    ``GOOGLE_GENAI_USE_VERTEXAI`` beats ``vertexai=False``, and without a
+    project ``vertexai=True`` falls back to a Gemini API key (#242).
+    """
+    if provider == "gemini" and _is_on(environ.get("GOOGLE_GENAI_USE_VERTEXAI")):
+        raise ProviderError(
+            "GOOGLE_GENAI_USE_VERTEXAI sends Gemini calls to Vertex; "
+            "unset GOOGLE_GENAI_USE_VERTEXAI or use the 'vertex' provider"
+        )
+    if provider == "vertex" and _keyed_without_project(kwargs, environ):
+        raise ProviderError(
+            "a Gemini API key is set but no Google Cloud project, so Vertex calls "
+            "would use that key; set providers.vertex.params.project "
+            "or GOOGLE_CLOUD_PROJECT"
+        )
+
+
+def _is_on(value: str | None) -> bool:
+    return (value or "").lower() in ("true", "1", "yes")
+
+
+def _keyed_without_project(kwargs: Mapping[str, Any], environ: Mapping[str, str]) -> bool:
+    keyed = any(environ.get(name) for name in REGISTRY["gemini"].credentials)
+    return keyed and not (kwargs.get("project") or environ.get("GOOGLE_CLOUD_PROJECT"))
 
 
 def supports_effort(profile: Mapping | None, level: str) -> bool:
@@ -162,7 +212,7 @@ def _effort_kwargs(provider: str, level: str) -> dict:
         return {"effort": level}
     if provider == "openrouter":
         return {"reasoning": {"effort": level}}
-    if provider == "vertex":
+    if provider in ("gemini", "vertex"):
         return {"thinking_level": level}
     if provider == "ollama":
         return {"reasoning": level}
@@ -284,10 +334,15 @@ def free_checks(
 def route_text(cfg: dict, entry: dict) -> str:
     """Where the entry's calls go: the base URL, else the provider default."""
     provider = entry.get("provider") or ""
+    return _base_url(cfg, provider, default_base_url(provider) or "provider default")
+
+
+def default_base_url(provider: str) -> str | None:
+    """Where a local provider listens by default; None for a hosted one."""
+    if provider == "ollama":
+        return OLLAMA_BASE_URL
     spec = REGISTRY.get(provider)
-    default = OLLAMA_BASE_URL if provider == "ollama" else None
-    default = default or (spec.defaults.get("base_url") if spec else None)
-    return _base_url(cfg, provider, default or "provider default")
+    return spec.defaults.get("base_url") if spec else None
 
 
 def effort_text(entry: dict, build: Callable[[], Any]) -> str:
@@ -455,7 +510,7 @@ def _extra_checks(entries: dict[str, dict], importable: Callable[[str], bool]) -
         else:
             checks.append(Check(f"provider {provider}", "error",
                                 f"missing package {spec.module}; "
-                                f'run: uv tool install "k0ntrol[{spec.extra}]"'))
+                                f'run: uv tool install "k0ntrol-cli[{spec.extra}]"'))
     return checks
 
 
@@ -468,7 +523,9 @@ def _credential_checks(entries: dict[str, dict], environ: Mapping[str, str]) -> 
     return checks
 
 
-_KEY_OWNERS = {"openai": "OpenAI", "anthropic": "Anthropic", "openrouter": "OpenRouter"}
+VERTEX_LOGIN = "gcloud auth application-default login"
+_KEY_OWNERS = {"openai": "OpenAI", "anthropic": "Anthropic", "openrouter": "OpenRouter",
+               "gemini": "Gemini"}
 
 
 def _credential_check(provider: str, environ: Mapping[str, str]) -> Check | None:
@@ -519,10 +576,10 @@ def _local_server_checks(entries: dict[str, dict], cfg: dict, fetch: Callable) -
             models = _used_models(entries, "ollama")
             checks.extend(_ollama_checks(_base_url(cfg, "ollama", OLLAMA_BASE_URL),
                                          models, fetch))
-        elif provider == "lmstudio":
-            models = _used_models(entries, "lmstudio")
-            checks.extend(_lmstudio_checks(_base_url(cfg, "lmstudio", LMSTUDIO_BASE_URL),
-                                           models, fetch))
+        elif provider in ("lmstudio", "mlx"):
+            base_url = _base_url(cfg, provider, default_base_url(provider) or "")
+            checks.extend(_model_list_checks(provider, base_url,
+                                             _used_models(entries, provider), fetch))
     return checks
 
 
@@ -559,21 +616,33 @@ def _ollama_model_check(base_url: str, model: str, fetch: Callable) -> Check:
     return Check("provider ollama", "error", f"{model} cannot call tools")
 
 
-def _lmstudio_checks(base_url: str, models: list[str], fetch: Callable) -> list[Check]:
+def _model_list_checks(
+    provider: str, base_url: str, models: list[str], fetch: Callable
+) -> list[Check]:
+    """LM Studio and MLX: both list their models at ``/models``."""
+    name = f"provider {provider}"
     try:
         data = fetch(f"{base_url}/models")
     except Exception as error:
-        return [Check("provider lmstudio", "error",
-                      f"not reachable at {base_url}: {_short(error)}")]
-    checks = [Check("provider lmstudio", "ok", f"reachable at {base_url}")]
-    loaded = {item.get("id") for item in data.get("data", [])}
-    for model in models:
-        if model in loaded:
-            checks.append(Check("provider lmstudio", "ok", f"{model} is loaded"))
-        else:
-            checks.append(Check("provider lmstudio", "error",
-                                f"model {model!r} is not loaded in LM Studio"))
-    return checks
+        hint = f"; start it with: {MLX_START}" if provider == "mlx" else ""
+        return [Check(name, "error",
+                      f"not reachable at {base_url}: {_short(error)}{hint}")]
+    listed = {item.get("id") for item in data.get("data", [])}
+    return [Check(name, "ok", f"reachable at {base_url}"),
+            *(_listed_model_check(provider, model, model in listed) for model in models)]
+
+
+def _listed_model_check(provider: str, model: str, listed: bool) -> Check:
+    name = f"provider {provider}"
+    if provider == "mlx":
+        if listed:
+            return Check(name, "ok", f"{model} is available")
+        return Check(name, "warning",
+                     f"model {model!r} is not listed; the server will try to "
+                     "load it on the first call")
+    if listed:
+        return Check(name, "ok", f"{model} is loaded")
+    return Check(name, "error", f"model {model!r} is not loaded in LM Studio")
 
 
 def _model_checks(entries: dict[str, dict], cfg: dict,
@@ -604,11 +673,21 @@ def _build_or_report(checks: list[Check], label: str, cfg: dict,
 
 def _build_error(entry: dict, error: Exception) -> str:
     """k0's own words for a LangChain credential error, never its text."""
-    spec = REGISTRY.get(entry.get("provider") or "")
+    if isinstance(error, ProviderError):
+        return str(error)
     text = str(error).lower()
-    if spec is not None and spec.credentials and ("credential" in text or "api_key" in text):
-        return f"{' or '.join(spec.credentials)} is not set"
+    if "credential" in text or "api_key" in text:
+        return _credential_error(entry.get("provider") or "", text) or _short(error)
     return _short(error)
+
+
+def _credential_error(provider: str, text: str) -> str | None:
+    if provider == "vertex" and "credential" in text:
+        return f"no Google Cloud credentials; run: {VERTEX_LOGIN}"
+    spec = REGISTRY.get(provider)
+    if spec is None or not spec.credentials:
+        return None
+    return f"{' or '.join(spec.credentials)} is not set"
 
 
 def _profile_checks(label: str, provider: str, entry: dict, model) -> list[Check]:
@@ -660,14 +739,13 @@ def tool_calling_models(
 
     Ollama lists pulled models via ``/api/tags`` and probes each with
     ``/api/show`` (``tools`` capability); LM Studio's ``/v1/models`` reports
-    ``tool_use`` per item. Anything else returns ``[]``.
+    ``tool_use`` per item; MLX's lists ids only, so every id is returned and
+    ``k0 doctor --live`` proves tool calling. Anything else returns ``[]``.
     """
-    http = fetch or _fetch_json
-    if provider == "ollama":
-        return _ollama_tool_models(http, base_url or OLLAMA_BASE_URL)
-    if provider == "lmstudio":
-        return _lmstudio_tool_models(http, base_url or LMSTUDIO_BASE_URL)
-    return []
+    lister = _MODEL_LISTERS.get(provider)
+    if lister is None:
+        return []
+    return lister(fetch or _fetch_json, base_url or default_base_url(provider) or "")
 
 
 def _ollama_tool_models(fetch: Callable, base: str) -> list[str]:
@@ -691,6 +769,17 @@ def _lmstudio_tool_models(fetch: Callable, base: str) -> list[str]:
         for item in data.get("data", [])
         if "tool_use" in (item.get("capabilities") or ())
     ]
+
+
+def _mlx_models(fetch: Callable, base: str) -> list[str]:
+    return [item["id"] for item in fetch(f"{base}/models").get("data", [])]
+
+
+_MODEL_LISTERS: dict[str, Callable[[Callable, str], list[str]]] = {
+    "ollama": _ollama_tool_models,
+    "lmstudio": _lmstudio_tool_models,
+    "mlx": _mlx_models,
+}
 
 
 def _used_models(entries: dict[str, dict], provider: str) -> list[str]:

@@ -3,7 +3,7 @@
 The handler exists only when ``LANGFUSE_PUBLIC_KEY`` and
 ``LANGFUSE_SECRET_KEY`` are both set and the ``langfuse`` extra imports
 — otherwise it is never constructed (#49). The trace id is the run id
-(the chat id for ``/ask``); tags carry the run kind and outcome;
+(the chat id for ``/codebase-info``); tags carry the run kind and outcome;
 metadata carries the branch, change URL and k0 version. Every call
 into the SDK is guarded: a Langfuse error never changes a run's
 outcome.
@@ -75,7 +75,7 @@ def _mask_leaf(data: Any, secrets: list[str]) -> Any:
 
 @dataclass
 class RunTrace:
-    """One trace per run (or ``/ask`` chat) id.
+    """One trace per run (or ``/codebase-info`` chat) id.
 
     ``handler`` is the LangChain callback the run modules append to
     ``config["callbacks"]``; ``None`` when tracing is off, and then

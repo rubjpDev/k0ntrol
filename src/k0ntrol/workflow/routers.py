@@ -118,18 +118,18 @@ def _exhausted(state: dict, key: str) -> bool:
     return state.get(key, 0) >= state.get("max_attempts", DEFAULT_MAX_ATTEMPTS)
 
 
-# --- /plan (#120, #121): the Q&A's rounds, then the spec gate ---------------------
+# --- /story-refinement (#120, #121): the question rounds, then the spec gate ---------------------
 
 
 def route_plan_start(state: dict) -> str:
-    """START's first hop: a decided Map skips the Q&A straight to the
+    """START's first hop: a decided Map skips the question rounds straight to the
     spec draft (#126); every other idea opens a round."""
     return "spec" if state.get("decided_map") else "planner"
 
 
 def route_after_planner(state: dict) -> str:
     """A limited round → the pause; a round with no questions ends the
-    Q&A and drafts the spec (#121); a round that would pass
+    rounds and drafts the spec (#121); a round that would pass
     ``max_questions`` stops at the question-limit gate (#127); else the
     round gate asks it."""
     if state.get("limit"):
@@ -186,11 +186,11 @@ def route_ticket_gate(state: dict) -> str:
     return "publish_spec" if state.get("tickets_approved") else "tickets"
 
 
-# --- /research (#124): chart the map, then publish ---------------------------------
+# --- /product-research (#124): chart the map, then publish ---------------------------------
 
 
 def route_research_start(state: dict) -> str:
-    """``/research #<n>`` works the map's next decision; ``<question>`` charts."""
+    """``/product-research #<n>`` works the map's next decision; ``<question>`` charts."""
     return "pick_decision" if state.get("item_ref") else "planner"
 
 
@@ -207,7 +207,7 @@ def route_after_map_gate(state: dict) -> str:
     return "publish_map" if state.get("map") else "planner"
 
 
-# --- /research #<n> (#125): work the map's next decision ticket --------------------
+# --- /product-research #<n> (#125): work the map's next decision ticket --------------------
 
 #: A decision ticket's type names the node that answers it; anything else
 #: (``human``, a child with no ``## Type``) goes straight to the human.
@@ -244,11 +244,11 @@ def route_after_decision_planner(state: dict) -> str:
     return "round_gate"
 
 
-# --- /triage (#128): the Q&A's rounds, the outcome gate, then apply ------------
+# --- /triage (#128): the question rounds, the outcome gate, then apply ------------
 
 
 def route_after_triage_planner(state: dict) -> str:
-    """Same shape as ``/plan``'s rounds; an empty round — or one that
+    """Same shape as ``/story-refinement``'s rounds; an empty round — or one that
     would pass ``max_questions`` — drafts the outcome."""
     if state.get("limit"):
         return "limit_hit"

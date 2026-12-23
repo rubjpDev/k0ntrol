@@ -65,7 +65,7 @@ def test_agent_tools_equal_the_allowlist(tmp_path):
             name,
             root=tmp_path,
             cfg={"test_cmd": "pytest -q", "search": {"provider": "brave"}},
-            tracker=None if name == "chatty" else _tracker(),
+            tracker=None if name == "codebase-info" else _tracker(),
         )
         assert all(isinstance(t, BaseTool) for t in tools)
         assert {t.name for t in tools} == set(allowlist)
@@ -181,7 +181,7 @@ def test_native_search_follows_the_k0_provider_name(provider):
     assert uses_native_search(cfg, "planner") is False
 
 
-@pytest.mark.parametrize("agent", ["implementer", "reviewer", "chatty"])
+@pytest.mark.parametrize("agent", ["implementer", "reviewer", "codebase-info"])
 def test_native_search_is_planner_and_researcher_only(agent):
     cfg = _native_cfg(agent)
     assert uses_native_search(cfg, agent) is False
@@ -308,12 +308,12 @@ def test_the_allowlist_refuses_both_search_tools(tmp_path):
 
 
 def test_the_search_constant_is_refused_off_the_search_agents(tmp_path):
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     with pytest.raises(TypeError):
         build_agent(
-            "chatty",
+            "codebase-info",
             cfg,
-            [*agent_tools("chatty", root=tmp_path), OPENAI_WEB_SEARCH],
+            [*agent_tools("codebase-info", root=tmp_path), OPENAI_WEB_SEARCH],
             root=tmp_path,
             init=_init(_scripted()),
         )
@@ -701,8 +701,8 @@ def test_new_agents_missing_structured_output_raises(tmp_path, name, match):
         _structured_agent(tmp_path, name, model).invoke([HumanMessage("go")])
 
 
-def test_chatty_allowlist_is_the_read_tools(tmp_path):
-    tools = agent_tools("chatty", root=tmp_path)
+def test_codebase_info_allowlist_is_the_read_tools(tmp_path):
+    tools = agent_tools("codebase-info", root=tmp_path)
     assert [t.name for t in tools] == [
         "read_file",
         "list_files",
@@ -713,19 +713,19 @@ def test_chatty_allowlist_is_the_read_tools(tmp_path):
 
 
 def test_build_agent_accepts_only_basetool(tmp_path):
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
-    tools = [*agent_tools("chatty", root=tmp_path)[:2], rogue_tool]
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    tools = [*agent_tools("codebase-info", root=tmp_path)[:2], rogue_tool]
     with pytest.raises(TypeError):
         build_agent(
-            "chatty", cfg, [tools[0], "not-a-tool"], root=tmp_path, init=_init(_scripted())
+            "codebase-info", cfg, [tools[0], "not-a-tool"], root=tmp_path, init=_init(_scripted())
         )
 
 
 def test_build_agent_refuses_off_allowlist_tools(tmp_path):
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
-    tools = [*agent_tools("chatty", root=tmp_path), rogue_tool]
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    tools = [*agent_tools("codebase-info", root=tmp_path), rogue_tool]
     with pytest.raises(ToolError) as error:
-        build_agent("chatty", cfg, tools, root=tmp_path, init=_init(_scripted()))
+        build_agent("codebase-info", cfg, tools, root=tmp_path, init=_init(_scripted()))
     assert error.value.denied == "allowlist"
 
 
@@ -842,7 +842,7 @@ def test_build_agent_builds_implementer_from_its_config(tmp_path):
 # --- building and answering --------------------------------------------------
 
 
-def test_chatty_answers_with_its_tools(tmp_path):
+def test_codebase_info_answers_with_its_tools(tmp_path):
     (tmp_path / "note.txt").write_text("the sky is blue\n", encoding="utf-8")
     _git(tmp_path)
     model = _scripted(
@@ -852,11 +852,11 @@ def test_chatty_answers_with_its_tools(tmp_path):
         ),
         AIMessage(content="The note says the sky is blue."),
     )
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -867,8 +867,8 @@ def test_chatty_answers_with_its_tools(tmp_path):
     assert not result.limit_hit
 
 
-def test_chatty_uses_bulk_read_and_search_memory(tmp_path):
-    """End to end: CHATTY calls both memory tools on its allowlist."""
+def test_codebase_info_uses_bulk_read_and_search_memory(tmp_path):
+    """End to end: CODEBASE-INFO calls both memory tools on its allowlist."""
     _git(tmp_path)
     (tmp_path / ".k0-mem" / "Project_context" / tmp_path.name / "files").mkdir(
         parents=True
@@ -879,7 +879,7 @@ def test_chatty_uses_bulk_read_and_search_memory(tmp_path):
     (tmp_path / "a.py").write_text("def a():\n    return 1\n", encoding="utf-8")
     _git_add(tmp_path)
     cfg = cfg_with(
-        {"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}},
+        {"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}},
         helpers={"bulk_read": {"provider": "anthropic", "model": "m"}},
     )
     model = _scripted(
@@ -903,9 +903,9 @@ def test_chatty_uses_bulk_read_and_search_memory(tmp_path):
         AIMessage(content="done"),
     )
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -939,11 +939,11 @@ def _system_prompt_sent(model) -> str:
 def test_system_prompt_carries_edited_rules_and_topology(tmp_path):
     _memory_files(tmp_path, rules="always write tests first\n", strategy="pet the cat\n")
     model = _scripted(AIMessage(content="ok"))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -960,11 +960,11 @@ def test_system_prompt_omits_unedited_memory(tmp_path):
 
     _memory_files(tmp_path, rules=RULES)
     model = _scripted(AIMessage(content="ok"))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -976,11 +976,11 @@ def test_system_prompt_omits_unedited_memory(tmp_path):
 
 def test_fresh_context_between_invocations(tmp_path):
     model = _scripted(AIMessage(content="first"), AIMessage(content="second"))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -1003,9 +1003,9 @@ def read_file(path: str) -> str:
 
 
 def _refused_read_agent(tmp_path, model):
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     return build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
         [read_file],
         root=tmp_path,
@@ -1048,9 +1048,9 @@ def test_tracker_error_from_a_read_tool_reaches_the_agent_and_the_run_finishes(t
         ),
         AIMessage(content="recovered"),
     )
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
         tracker_read_tools(FailingTracker()),
         root=tmp_path,
@@ -1085,9 +1085,9 @@ def test_other_tool_exceptions_still_propagate(tmp_path):
         """A read that crashes."""
         raise RuntimeError("boom")
 
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 5}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 5}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
         [read_file],
         root=tmp_path,
@@ -1113,7 +1113,7 @@ def test_an_invalid_tool_name_is_cleaned_before_the_next_model_call(tmp_path):
         AIMessage(content="recovered"),
     )
 
-    result = _chatty(tmp_path, model).invoke([HumanMessage("go")])
+    result = _codebase_info(tmp_path, model).invoke([HumanMessage("go")])
 
     assert result.text == "recovered"
     sent = model.invocations[1]
@@ -1140,9 +1140,9 @@ def test_the_oldest_seen_tool_results_are_cleared_until_the_context_fits(tmp_pat
         for i in range(5)
     ]
     model = _scripted(*reads, AIMessage(content="done"))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 10}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 10}})
     agent = build_agent(
-        "chatty", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
+        "codebase-info", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
     )
 
     result = agent.invoke([HumanMessage("go")])
@@ -1167,9 +1167,9 @@ def test_a_batch_the_model_has_not_seen_yet_is_never_cleared(tmp_path):
         tool_calls=[{"name": "read_file", "args": {"path": f"f{i}"}, "id": f"t{i}"} for i in range(5)],
     )
     model = _scripted(batch, AIMessage(content="done"))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 10}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 10}})
     agent = build_agent(
-        "chatty", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
+        "codebase-info", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
     )
 
     agent.invoke([HumanMessage("go")])
@@ -1194,12 +1194,12 @@ def no_backoff(monkeypatch):
     monkeypatch.setattr(model_retry.time, "sleep", lambda seconds: None)
 
 
-def _chatty(tmp_path, model, model_calls=5):
+def _codebase_info(tmp_path, model, model_calls=5):
     cfg = cfg_with(
-        {"chatty": {"provider": "anthropic", "model": "m", "model_calls": model_calls}}
+        {"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": model_calls}}
     )
     return build_agent(
-        "chatty", cfg, [], root=tmp_path, init=_init(model), allowlist=[]
+        "codebase-info", cfg, [], root=tmp_path, init=_init(model), allowlist=[]
     )
 
 
@@ -1210,7 +1210,7 @@ def test_a_transient_model_error_is_retried_with_one_event_per_try(
     events_path = tmp_path / "events.jsonl"
     handler = K0EventHandler(EventWriter(events_path, chat="chat-1", mask=[]))
 
-    result = _chatty(tmp_path, model).invoke(
+    result = _codebase_info(tmp_path, model).invoke(
         [HumanMessage("go")], config={"callbacks": [handler]}
     )
 
@@ -1234,7 +1234,7 @@ def test_connection_timeout_and_rate_limit_errors_are_transient(
 ):
     model = _scripted(error, AIMessage(content="recovered"))
 
-    assert _chatty(tmp_path, model).invoke([HumanMessage("go")]).text == "recovered"
+    assert _codebase_info(tmp_path, model).invoke([HumanMessage("go")]).text == "recovered"
 
 
 @pytest.mark.parametrize("status", [400, 401, 404])
@@ -1242,7 +1242,7 @@ def test_a_client_error_is_not_retried(tmp_path, no_backoff, status):
     model = _scripted(ProviderError(status), AIMessage(content="never reached"))
 
     with pytest.raises(ProviderError):
-        _chatty(tmp_path, model).invoke([HumanMessage("go")])
+        _codebase_info(tmp_path, model).invoke([HumanMessage("go")])
     assert len(model.invocations) == 1
 
 
@@ -1250,7 +1250,7 @@ def test_retries_give_up_and_the_error_stops_the_run(tmp_path, no_backoff):
     model = _scripted(*[ProviderError(500)] * 3, AIMessage(content="too late"))
 
     with pytest.raises(ProviderError):
-        _chatty(tmp_path, model).invoke([HumanMessage("go")])
+        _codebase_info(tmp_path, model).invoke([HumanMessage("go")])
     assert len(model.invocations) == 3
 
 
@@ -1258,7 +1258,7 @@ def test_retries_do_not_count_toward_the_model_call_limit(tmp_path, no_backoff):
     """One agent turn is one model call, however many tries it took."""
     model = _scripted(ProviderError(503), AIMessage(content="recovered"))
 
-    result = _chatty(tmp_path, model, model_calls=1).invoke([HumanMessage("go")])
+    result = _codebase_info(tmp_path, model, model_calls=1).invoke([HumanMessage("go")])
 
     assert result.text == "recovered"
     assert result.limit_hit is False
@@ -1309,7 +1309,7 @@ def test_bedrock_timeouts_and_connection_errors_are_transient(
 ):
     model = _scripted(error, AIMessage(content="recovered"))
 
-    assert _chatty(tmp_path, model).invoke([HumanMessage("go")]).text == "recovered"
+    assert _codebase_info(tmp_path, model).invoke([HumanMessage("go")]).text == "recovered"
 
 
 @pytest.mark.parametrize(
@@ -1325,7 +1325,7 @@ def test_bedrock_service_errors_are_not_retried(tmp_path, no_backoff, error):
     model = _scripted(error, AIMessage(content="never reached"))
 
     with pytest.raises(ClientError):
-        _chatty(tmp_path, model).invoke([HumanMessage("go")])
+        _codebase_info(tmp_path, model).invoke([HumanMessage("go")])
     assert len(model.invocations) == 1
 
 
@@ -1338,7 +1338,7 @@ def test_bedrock_timeouts_give_up_after_bounded_tries(tmp_path, no_backoff):
     handler = K0EventHandler(EventWriter(events_path, chat="chat-1", mask=[]))
 
     with pytest.raises(ReadTimeoutError):
-        _chatty(tmp_path, model).invoke(
+        _codebase_info(tmp_path, model).invoke(
             [HumanMessage("go")], config={"callbacks": [handler]}
         )
 
@@ -1367,11 +1367,11 @@ def test_model_call_limit_ends_the_run(tmp_path):
     (tmp_path / "x").write_text("x\n", encoding="utf-8")
     _git(tmp_path)
     model = _scripted(*_tool_calling_messages(3))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 3}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 3}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -1384,11 +1384,11 @@ def test_model_call_limit_ends_the_run(tmp_path):
 
 
 def test_recursion_limit_is_derived_and_always_set(tmp_path):
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(_scripted())),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(_scripted())),
         root=tmp_path,
         init=_init(_scripted()),
     )
@@ -1402,11 +1402,11 @@ def test_limit_hit_run_does_not_hit_the_recursion_limit(tmp_path):
     (tmp_path / "x").write_text("x\n", encoding="utf-8")
     _git(tmp_path)
     model = _scripted(*_tool_calling_messages(15))
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -1427,11 +1427,11 @@ def test_agent_run_emits_chat_scoped_model_and_tool_events(tmp_path):
         ),
         AIMessage(content="done"),
     )
-    cfg = cfg_with({"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}})
+    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}})
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         cfg,
-        agent_tools("chatty", root=tmp_path, cfg=cfg, init=_init(model)),
+        agent_tools("codebase-info", root=tmp_path, cfg=cfg, init=_init(model)),
         root=tmp_path,
         init=_init(model),
     )
@@ -1450,7 +1450,7 @@ def test_agent_run_emits_chat_scoped_model_and_tool_events(tmp_path):
     assert [e["kind"] for e in events] == ["model", "tool", "model"]
     assert all(e["chat"] == "chat-1" for e in events)
     tool_event = events[1]
-    assert tool_event["agent"] == "chatty"
+    assert tool_event["agent"] == "codebase-info"
     assert tool_event["tool"] == "read_file"
     assert tool_event["path"] == "a.py"
     assert tool_event["ok"] is True
@@ -1470,7 +1470,7 @@ def _git_add(root):
 
 
 def test_a_helpers_tokens_never_reach_the_answer():
-    """bulk_read runs inside CHATTY's tools: its deltas are not the answer (#205)."""
+    """bulk_read runs inside CODEBASE-INFO's tools: its deltas are not the answer (#205)."""
     from langchain_core.messages import AIMessageChunk
 
     from k0ntrol.agents import _emit_text
@@ -1478,5 +1478,60 @@ def test_a_helpers_tokens_never_reach_the_answer():
 
     shown: list[str] = []
     _emit_text((AIMessageChunk(content="digest"), {META_HELPER: "bulk_read"}), shown.append)
-    _emit_text((AIMessageChunk(content="answer"), {META_AGENT: "chatty"}), shown.append)
+    _emit_text((AIMessageChunk(content="answer"), {META_AGENT: "codebase-info"}), shown.append)
     assert shown == ["answer"]
+
+
+# --- Google errors carry no status_code (#242) ----------------------------------
+
+
+class ChatGoogleGenerativeAIError(Exception):
+    """langchain-google-genai's base error."""
+
+
+class GoogleRateLimitError(ChatGoogleGenerativeAIError):
+    """Its 429."""
+
+
+class GoogleAPIError(Exception):
+    """Its 5xx."""
+
+
+class GoogleInvalidRequestError(ChatGoogleGenerativeAIError):
+    """Its 400."""
+
+
+class GoogleAuthenticationError(ChatGoogleGenerativeAIError):
+    """Its 401."""
+
+
+class GooglePermissionDeniedError(ChatGoogleGenerativeAIError):
+    """Its 403."""
+
+
+class GoogleModelNotFoundError(ChatGoogleGenerativeAIError):
+    """Its 404."""
+
+
+@pytest.mark.parametrize("error", [GoogleRateLimitError("429"), GoogleAPIError("503")])
+def test_google_rate_limits_and_server_errors_are_retried(tmp_path, no_backoff, error):
+    model = _scripted(error, AIMessage(content="recovered"))
+
+    assert _codebase_info(tmp_path, model).invoke([HumanMessage("go")]).text == "recovered"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        GoogleInvalidRequestError("400"),
+        GoogleAuthenticationError("401"),
+        GooglePermissionDeniedError("403"),
+        GoogleModelNotFoundError("404"),
+    ],
+)
+def test_google_client_errors_stop_the_run(tmp_path, no_backoff, error):
+    model = _scripted(error, AIMessage(content="never reached"))
+
+    with pytest.raises(type(error)):
+        _codebase_info(tmp_path, model).invoke([HumanMessage("go")])
+    assert len(model.invocations) == 1

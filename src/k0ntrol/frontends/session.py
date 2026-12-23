@@ -11,7 +11,7 @@ from langchain.chat_models import init_chat_model
 from k0ntrol import __version__
 from k0ntrol.frontends.ask import answer_ask
 from k0ntrol.config import ConfigError, load_config
-from k0ntrol.events import clip, cost_parts, render_event
+from k0ntrol.events import clip, cost_parts, kind_command, render_event
 from k0ntrol.frontends.banner import render_banner
 from k0ntrol.frontends.klog import Klog
 from k0ntrol.frontends.render import format_elapsed, gate_notes
@@ -48,7 +48,7 @@ def run_session(
     klog: Callable[[Path], str] | None = None,
 ) -> int:
     """The REPL. ``write`` prints whole lines; ``stream``, when given,
-    prints ``/ask`` answer deltas without line breaks.
+    prints ``/codebase-info`` answer deltas without line breaks.
 
     ``ui`` is the terminal front (``frontends.terminal.Terminal``): when
     given it reads the prompt, renders progress and asks the gates, and
@@ -195,7 +195,7 @@ def _reflect_writer(ui, show: Callable[[str], None], transcript: Path) -> Callab
 
 
 def _welcome(ui, show: Callable[[str], None], *, config: dict, root: Path, color: bool) -> None:
-    provider = _chatty_provider(config)
+    provider = _codebase_info_provider(config)
     if ui is not None:
         ui.welcome(version=__version__, provider=provider, cwd=str(root),
                    vcs=config.get("vcs"), tracker=config.get("tracker"))
@@ -216,7 +216,7 @@ def _commands(
     klog: Callable[[Path], str],
     init: Callable = init_chat_model,
 ) -> dict:
-    """The slash commands besides the run commands, /ask and /quit."""
+    """The slash commands besides the run commands, /codebase-info and /quit."""
     help_ = ui.help if ui is not None else lambda: show(_HELP)
 
     def status() -> None:
@@ -254,7 +254,7 @@ def _reconfigure(ui, show: Callable[[str], None], config: dict, root: Path) -> N
 
 
 _HELP = (
-    "commands: /ask, /plan, /research, /implement, /triage, "
+    "commands: /codebase-info, /product-research, /story-refinement, /implement, /triage, "
     "/status, /klog, /quit"
 )
 
@@ -295,9 +295,9 @@ def _terminal(
     return line, delta
 
 
-def _chatty_provider(config: dict) -> str | None:
-    chatty = (config.get("agents") or {}).get("chatty") or {}
-    return chatty.get("provider")
+def _codebase_info_provider(config: dict) -> str | None:
+    entry = (config.get("agents") or {}).get("codebase-info") or {}
+    return entry.get("provider")
 
 
 def _session_loop(
@@ -354,7 +354,7 @@ _CHAT_ANSWER_CHARS = 1500
 
 
 def _chat_history(chat: list[tuple[str, str]]) -> str:
-    """The conversation so far as plain text for CHATTY's next question."""
+    """The conversation so far as plain text for CODEBASE-INFO's next question."""
     if not chat:
         return ""
     turns = [
@@ -377,7 +377,7 @@ def _run_ask(
     reflector,
     session: str | None = None,
 ) -> None:
-    """Stream CHATTY's answer live; the transcript keeps one entry."""
+    """Stream CODEBASE-INFO's answer live; the transcript keeps one entry."""
     deltas: list[str] = []
 
     def _on_text(delta: str) -> None:
@@ -490,7 +490,7 @@ def _try_abandon(
         _show_refusal(error, show)
         show(
             f"run {unfinished.run} is kept: clean the tree yourself, or run "
-            f"/{kind} {task} again and answer y to resume it"
+            f"{kind_command(kind)} {task} again and answer y to resume it"
         )
         return False
     return True
@@ -504,8 +504,8 @@ _WORK_MAX = 60
 
 
 def _work_label(kind: str, task: str) -> str:
-    """``/implement #42``: the run's kind and work item, a long task cut."""
-    return f"/{kind} {clip(task, _WORK_MAX)}".strip()
+    """``/implement #42``: the run's command and work item, a long task cut."""
+    return f"{kind_command(kind)} {clip(task, _WORK_MAX)}".strip()
 
 
 # What was happening at each workflow step, from the user's point of view.
@@ -665,7 +665,7 @@ def _show_refusal(error: RunRefused, show: Callable[[str], None]) -> None:
 def _outcome_text(result: Outcome) -> str:
     """``done in 4m 12s · implementer ×2 · … · k0/3-x · <PR URL>`` — the
     run's one-line cost (#150) and, when it has them, its branch and PR
-    link, then each issue ``/plan`` published (#228). A run the broken log
+    link, then each issue ``/story-refinement`` published (#228). A run the broken log
     ended (no ``ms``) keeps the bare ``run done``."""
     where = _reason_at(result.reason, result.node)
     if result.ms is None:
@@ -710,7 +710,7 @@ def _echo_session_input(
 
 
 def _route_text(line: str, *, ask: Callable[[str], None], work: Callable[[str, str], None]) -> None:
-    """Plain text is a question for CHATTY; ``#12`` alone works issue 12."""
+    """Plain text is a question for CODEBASE-INFO; ``#12`` alone works issue 12."""
     text = line.strip()
     if re.fullmatch(r"#\d+", text):
         work("implement", text)
@@ -769,6 +769,11 @@ def _append_transcript(transcript: Path, text: str) -> None:
             file.write("\n")
 
 
+# The command names before 0.1.2: they still work, but help and completion do
+# not list them (ADR 0018).
+_ALIASES = {"/ask": "/codebase-info", "/research": "/product-research", "/plan": "/story-refinement"}
+
+
 def _handle_command(
     line: str,
     write: Callable[[str], None],
@@ -784,22 +789,22 @@ def _handle_command(
         _route_text(line, ask=ask, work=work)
         return False
     handlers = {
-        "/ask": ask,
+        "/codebase-info": ask,
         "/fast": lambda _task: write(
             "/fast is retired — /implement <task> builds a change; "
-            "/plan <idea> drafts the tickets"
+            "/story-refinement <idea> drafts the tickets"
         ),
         "/full": lambda _task: write(
-            "/full is retired — /plan <idea> drafts the tickets; "
+            "/full is retired — /story-refinement <idea> drafts the tickets; "
             "/implement #<n> builds one"
         ),
-        "/plan": lambda task: work("plan", task),
-        "/research": lambda task: work("research", task),
+        "/story-refinement": lambda task: work("plan", task),
+        "/product-research": lambda task: work("research", task),
         "/implement": lambda task: work("implement", task),
         "/triage": lambda task: work("triage", task),
     }
     handlers.update({name: lambda _arg, f=f: f() for name, f in commands.items()})
-    handler = handlers.get(command)
+    handler = handlers.get(_ALIASES.get(command, command))
     if handler is None:
         write(f"unknown command: {command} · /help lists them")
         return False

@@ -66,7 +66,7 @@ def test_runs_have_one_row_per_run_or_chat_with_totals():
         model("2026-11-09T10:00:01.000Z", tokens_in=100, tokens_out=50, cost_usd=0.5),
         model("2026-11-09T10:00:02.000Z", tokens_in=10, tokens_out=5, ok=False, err="boom"),
         {"ts": "2026-11-09T10:00:03.000Z", "kind": "run_end", "run": RUN, "outcome": "done", "ms": 3000},
-        {"ts": "2026-11-09T11:00:00.000Z", "kind": "model", "chat": CHAT, "agent": "chatty",
+        {"ts": "2026-11-09T11:00:00.000Z", "kind": "model", "chat": CHAT, "agent": "codebase-info",
          "provider": "ollama", "model": "m", "ms": 5, "tokens_in": 1, "tokens_out": 2, "ok": True},
         {"ts": "2026-11-09T11:00:02.500Z", "kind": "tool", "chat": CHAT, "tool": "read_file", "ok": True},
     ]
@@ -342,7 +342,7 @@ def test_klog_command_shows_the_url_and_stays_in_the_session(tmp_path):
     shown = []
     code = run_session(
         lambda: next(lines), shown.append, root=tmp_path,
-        config={"agents": {"chatty": {"provider": "anthropic", "model": "m"}}},
+        config={"agents": {"codebase-info": {"provider": "anthropic", "model": "m"}}},
         klog=lambda root: asked.append(root) or "http://127.0.0.1:6767/",
     )
     assert code == 0 and asked == [tmp_path]
@@ -357,7 +357,7 @@ def test_klog_command_reports_a_write_failure_and_stays_in_the_session(tmp_path)
     shown = []
     code = run_session(
         lambda: next(lines), shown.append, root=tmp_path,
-        config={"agents": {"chatty": {"provider": "anthropic", "model": "m"}}}, klog=broken,
+        config={"agents": {"codebase-info": {"provider": "anthropic", "model": "m"}}}, klog=broken,
     )
     assert code == 0
     assert "klog failed: read-only file system" in "\n".join(shown)
