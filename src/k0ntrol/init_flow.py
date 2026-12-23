@@ -22,7 +22,7 @@ from pathlib import Path
 
 import yaml
 
-from k0ntrol.config import AGENTS, HELPERS, ConfigError, deep_merge
+from k0ntrol.config import AGENTS, HELPERS, ConfigError, convert_old_agent_key, deep_merge
 from k0ntrol.memory.layout import PROJECT_CONFIG_HEAD, init_project
 from k0ntrol.providers import (
     MLX_START,
@@ -72,7 +72,7 @@ _TIER_MODELS = {
 _TIER_ROSTER = {
     "strong": ("planner", "researcher", "reviewer"),
     "middle": ("implementer",),
-    "light": ("chatty", "bulk_read", "reflect"),
+    "light": ("codebase-info", "bulk_read", "reflect"),
 }
 _TIER_EFFORT = {"strong": "high", "middle": "medium"}
 
@@ -172,7 +172,7 @@ def _read_mapping(path: Path) -> dict:
         return {}
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: top level must be a mapping")
-    return data
+    return convert_old_agent_key(data)
 
 
 # --- provider ---------------------------------------------------------------

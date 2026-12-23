@@ -140,7 +140,7 @@ def test_bulk_read_tool_call_inside_an_agent_emits_a_helper_event(tmp_path):
         {"question": "q", "paths": ["a.py"]},
         config={
             "callbacks": [K0EventHandler(writer)],
-            "metadata": {"k0_agent": "chatty"},
+            "metadata": {"k0_agent": "codebase-info"},
         },
     )
 

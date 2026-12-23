@@ -1,7 +1,7 @@
-"""The ``/research`` graph: PLANNER charts a Map (#124), the map's decision
+"""The ``/product-research`` graph: PLANNER charts a Map (#124), the map's decision
 tickets get worked one run at a time (#125).
 
-``/research <question>`` runs one fresh PLANNER pass that charts the
+``/product-research <question>`` runs one fresh PLANNER pass that charts the
 question's open decisions into a ``ChartedMap``: the map's title,
 destination and notes, and one decision ticket per open question typed
 research, Q&A or human. The harness then publishes the Map work item —
@@ -9,10 +9,10 @@ destination, notes, an empty Decisions so far — with each decision
 ticket as its child and the blocker links where one decision waits on
 another.
 
-``/research #<n>`` picks the map's first open decision ticket whose
+``/product-research #<n>`` picks the map's first open decision ticket whose
 blockers are all closed. A research ticket gets a fresh RESEARCHER run
 whose cited findings are commented before the decision gate; a Q&A
-ticket a short Q&A with PLANNER; a human ticket goes straight to the
+ticket a few question rounds with PLANNER; a human ticket goes straight to the
 gate. ``ok`` at the gate takes the proposal, any other line is the
 human's own decision: the ticket closes with it and the map's Decisions
 so far gains its one-line gist and link. The REPL command is #129.
@@ -64,7 +64,7 @@ _BLANK = "—"
 def build_research_graph(
     ctx: RunContext, checkpointer: BaseCheckpointSaver | None
 ) -> CompiledStateGraph:
-    """Compile the ``/research`` graph for one run context."""
+    """Compile the ``/product-research`` graph for one run context."""
     graph = StateGraph(RunState)
     graph.add_node("planner", make_chart_node(ctx))
     graph.add_node("map_gate", make_map_gate(ctx))
@@ -180,7 +180,7 @@ def make_publish_decisions(ctx: RunContext) -> Callable[[dict], dict]:
     return node
 
 
-#: The sections ``map_body`` writes — how a ``/research #<n>`` carrier is
+#: The sections ``map_body`` writes — how a ``/product-research #<n>`` carrier is
 #: known to be a Map and not another work item's children holder.
 MAP_SECTIONS = (
     "Destination",
@@ -246,7 +246,7 @@ def _bullets(title: str, lines: list[str]) -> str:
     return f"## {title}\n\n{body}"
 
 
-# --- /research #<n>: work the map's next decision ticket (#125) ------------------
+# --- /product-research #<n>: work the map's next decision ticket (#125) ------------------
 
 
 def make_pick_decision(ctx: RunContext) -> Callable[[dict], dict]:
@@ -393,7 +393,7 @@ def make_decision_planner_node(ctx: RunContext) -> Callable[[dict], dict]:
 
     The shared round machinery counts each run under ``planner_attempts``
     and caps a round's questions in code; an off-shape or empty answer
-    ends the Q&A at the decision gate, like /plan's (#120).
+    ends the question rounds at the decision gate, like /story-refinement's (#120).
     """
 
     def node(state: dict) -> dict:

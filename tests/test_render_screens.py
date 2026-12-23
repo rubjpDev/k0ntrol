@@ -69,6 +69,6 @@ def test_dumb_panes_are_pure_ascii_from_plain_frontend(tmp_path: Path) -> None:
 
     plain_text = "\n".join(html.unescape(pane) for pane in dumb_panes)
     assert plain_text.isascii()
-    assert "commands: /ask," in plain_text
+    assert "commands: /codebase-info," in plain_text
     assert "resume /implement #42 where it stopped: writing the code? [y/n]" in plain_text
     assert "all, none or some" in plain_text

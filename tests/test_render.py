@@ -143,7 +143,7 @@ def test_run_start_research_keeps_the_question(
     renderer: LiveRenderer, console: Console
 ) -> None:
     renderer({"kind": "run_start", "run_kind": "research", "question": "why?"})
-    assert lines_of(console) == ["⏺ /research why?"]
+    assert lines_of(console) == ["⏺ /product-research why?"]
 
 
 def test_run_start_resumed_and_minimal(
@@ -494,7 +494,7 @@ def test_gate_panel_is_rounded_with_title_and_no_question() -> None:
         ("ci", "CI gate"),
         ("diff", "Diff gate"),
         ("limit_hit", "Limit hit"),
-        ("round", "Q&A round"),
+        ("round", "Story refinement round"),
         ("question_limit", "Question limit"),
         ("ticket", "Ticket gate"),
         ("seam", "Seam gate"),
@@ -613,7 +613,7 @@ def test_a_research_run_header_shows_its_question_not_the_branch(
     renderer: LiveRenderer, console: Console
 ) -> None:
     renderer({"kind": "run_start", "run_kind": "research", "question": "which auth?", "branch": "main"})
-    assert lines_of(console) == ["⏺ /research which auth?"]
+    assert lines_of(console) == ["⏺ /product-research which auth?"]
 
 
 def test_a_ctrl_c_model_call_is_a_pause_not_a_failure(

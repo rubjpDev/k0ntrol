@@ -204,7 +204,7 @@ _LOCAL_NAMES = {"ollama": "Ollama", "lmstudio": "LM Studio", "mlx": "MLX"}
 _TIER_QUESTION = {
     "strong": "PLANNER, RESEARCHER and REVIEWER",
     "middle": "IMPLEMENTER",
-    "light": "CHATTY and helpers",
+    "light": "CODEBASE-INFO and helpers",
 }
 _CLAUDE_NAMES = {"strong": "Opus", "middle": "Sonnet", "light": "Haiku"}
 _BEDROCK_TESTED = {

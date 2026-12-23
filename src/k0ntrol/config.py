@@ -10,7 +10,7 @@ class ConfigError(Exception):
     """Raised when configuration cannot be read or is invalid."""
 
 
-AGENTS = ("planner", "researcher", "implementer", "reviewer", "chatty")
+AGENTS = ("planner", "researcher", "implementer", "reviewer", "codebase-info")
 HELPERS = ("bulk_read", "reflect")
 
 _AGENT_KEYS = {"provider", "model", "effort", "params", "model_calls"}
@@ -47,6 +47,21 @@ _SECRET_MARKERS = ("api_key", "token", "secret", "password")
 
 # Keys that would inject tool definitions through params.
 _TOOL_MARKERS = ("tool", "function")
+
+
+# The agent key 0.1.2 renamed; setup wrote the old one to user configs, so it
+# is converted as each file is read, never refused (ADR 0018).
+_OLD_AGENT, _NEW_AGENT = "chatty", "codebase-info"
+
+
+def convert_old_agent_key(data: dict) -> dict:
+    """``data`` with ``agents.chatty`` as ``agents.codebase-info``; a file
+    with both keys keeps the new one."""
+    agents = data.get("agents")
+    if not isinstance(agents, Mapping) or _OLD_AGENT not in agents:
+        return data
+    kept = {name: entry for name, entry in agents.items() if name != _OLD_AGENT}
+    return {**data, "agents": {_NEW_AGENT: agents[_OLD_AGENT], **kept}}
 
 
 def deep_merge(base: dict, override: dict) -> dict:
@@ -339,4 +354,4 @@ def _read_config(path: Any) -> dict:
         return {}
     if not isinstance(data, Mapping):
         raise ConfigError(f"{path}: top level must be a mapping")
-    return dict(data)
+    return convert_old_agent_key(dict(data))

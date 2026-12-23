@@ -25,7 +25,7 @@ def test_shipped_agent_defaults_match_the_spec(cfg):
         "researcher": {"provider": "openai", "model": "gpt-6.1-terra", "effort": "high", "model_calls": 40},
         "implementer": {"provider": "openai", "model": "gpt-6-luna", "effort": "medium", "model_calls": 100},
         "reviewer": {"provider": "openai", "model": "gpt-6.1-terra", "effort": "high", "model_calls": 25},
-        "chatty": {"provider": "openai", "model": "gpt-6-luna", "model_calls": 15},
+        "codebase-info": {"provider": "openai", "model": "gpt-6-luna", "model_calls": 15},
     }
 
 

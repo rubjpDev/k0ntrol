@@ -5,7 +5,7 @@ written since the last completed reflect, marked by a byte ``offset`` —
 into session facts and pending ``Mem.md`` proposals through the ``reflect``
 helper's structured output. ``Reflector`` owns the offsets and the
 background threads: one fire per run outcome and one at ``/quit`` for
-pending ``/ask`` turns, never a graph node, so it is never replayed on
+pending ``/codebase-info`` turns, never a graph node, so it is never replayed on
 resume and never fails a run.
 """
 
@@ -234,7 +234,7 @@ class Reflector:
     """Reflects one session transcript on background threads.
 
     ``after_run`` fires once per run outcome (``done``/``stuck``/``rejected``),
-    ``finish`` fires once for ``/ask`` turns pending since the last reflect
+    ``finish`` fires once for ``/codebase-info`` turns pending since the last reflect
     and then waits — ``/quit`` never returns while a reflect is running.
     Two byte offsets track the transcript: ``_dispatched`` ends the range
     handed to the last fire, ``_completed`` ends the prefix reflected
@@ -278,7 +278,7 @@ class Reflector:
         self._tail.set()
 
     def ask_turn(self) -> None:
-        """One ``/ask`` exchange happened since the last reflect check."""
+        """One ``/codebase-info`` exchange happened since the last reflect check."""
         self._ask_turns += 1
 
     def after_run(self, run_id: str, *, stuck: bool = False, redone: bool = False) -> None:
@@ -287,7 +287,7 @@ class Reflector:
         self._fire(run=run_id, rough_run="ended stuck" if stuck else rough_run)
 
     def finish(self) -> None:
-        """``/quit``: reflect pending ``/ask`` turns once, retry a failed
+        """``/quit``: reflect pending ``/codebase-info`` turns once, retry a failed
         range once, then wait."""
         self._wait()
         if self._completed < self._dispatched or (

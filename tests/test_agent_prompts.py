@@ -13,7 +13,7 @@ def test_prompt_starts_with_agent_heading(name):
 
 
 def test_every_agent_has_a_prompt():
-    assert NAMES == ["chatty", "implementer", "planner", "researcher", "reviewer"]
+    assert NAMES == ["codebase-info", "implementer", "planner", "researcher", "reviewer"]
 
 
 def test_implementer_names_good_test_and_failure_modes():

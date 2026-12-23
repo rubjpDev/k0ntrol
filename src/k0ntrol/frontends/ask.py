@@ -1,11 +1,11 @@
-"""``/ask <question>``: CHATTY answers with its read-only tools.
+"""``/codebase-info <question>``: CODEBASE-INFO answers with its read-only tools.
 
-``/ask`` runs no graph: the free doctor checks for CHATTY and the
+``/codebase-info`` runs no graph: the free doctor checks for CODEBASE-INFO and the
 ``bulk_read`` helper gate the call, project memory is refreshed once
 (rescan + one index rebuild), the answer streams to the REPL, and every
 model and tool call writes a ``chat``-scoped event (never ``run``) —
 including the rescan's helper calls. ``@path`` mentions pass relative
-paths only — CHATTY reads the files itself; file contents are never
+paths only — CODEBASE-INFO reads the files itself; file contents are never
 inlined into the prompt.
 """
 
@@ -47,7 +47,7 @@ def answer_ask(
     history: str = "",
     session: str | None = None,
 ) -> AgentResult | None:
-    """Answer ``question`` with CHATTY.
+    """Answer ``question`` with CODEBASE-INFO.
 
     ``history`` is the conversation so far, as text: each answer is still a
     fresh agent run, it just reads what was said before.
@@ -65,28 +65,28 @@ def answer_ask(
         return None
     prompt = f"{history}\n\n{prompt}" if history else prompt
     writer, handler, chat_id = _chat_events(root, write)
-    trace = tracing(chat_id)  # each /ask is its own trace (#49)
+    trace = tracing(chat_id)  # each /codebase-info is its own trace (#49)
     if not _refresh(root, config, init, handler, write, refresh, trace, session):
         _finish_ask(trace, "failed", root, session)
         return None
     agent = build_agent(
-        "chatty",
+        "codebase-info",
         config,
-        agent_tools("chatty", root=root, cfg=config, init=init),
+        agent_tools("codebase-info", root=root, cfg=config, init=init),
         root=root,
         init=init,
     )
     try:
-        result = _run_chatty(
+        result = _run_codebase_info(
             agent, prompt, handler, on_text or write, trace, session
         )
     except Exception as error:
-        write(f"CHATTY failed: {error}")
+        write(f"CODEBASE-INFO failed: {error}")
         _finish_ask(trace, "failed", root, session)
         return None
     if result.limit_hit:
         write(
-            f"CHATTY hit its {agent.model_calls} model-call limit; "
+            f"CODEBASE-INFO hit its {agent.model_calls} model-call limit; "
             "ask again or narrow the question."
         )
     _finish_ask(trace, "done", root, session)
@@ -102,11 +102,11 @@ def _prepare(
 ) -> str | None:
     """Usage check, the free doctor gate, then the prompt; None = refuse."""
     if not question.strip():
-        write("usage: /ask <question>")
+        write("usage: /codebase-info <question>")
         return None
     checks = check(
         config,
-        names=("agents.chatty", "helpers.bulk_read"),
+        names=("agents.codebase-info", "helpers.bulk_read"),
         root=root,
         services=(),  # local path: no GitHub auth, remote or search key
     )
@@ -137,7 +137,7 @@ def _build_prompt(question: str, root: Path) -> str:
 
 
 def _chat_events(root: Path, write: Callable[[str], None]):
-    """One chat-scoped writer + handler shared by the refresh and CHATTY."""
+    """One chat-scoped writer + handler shared by the refresh and CODEBASE-INFO."""
     path = events_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     chat_id = new_chat_id()
@@ -207,7 +207,7 @@ def _refresh(
     return True
 
 
-def _run_chatty(agent, prompt, handler, on_text, trace, session=None) -> AgentResult:
+def _run_codebase_info(agent, prompt, handler, on_text, trace, session=None) -> AgentResult:
     return agent.stream(
         [HumanMessage(prompt)],
         config={

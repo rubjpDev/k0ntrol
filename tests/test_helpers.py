@@ -85,7 +85,7 @@ def test_helper_call_clears_agent_metadata_it_inherits(tmp_path):
         init=_init(FakeChatModel(reply=AIMessage(content="ok"))),
         config={
             "callbacks": [K0EventHandler(writer)],
-            "metadata": {"k0_agent": "chatty", "k0_effort": "high", "k0_attempt": 2},
+            "metadata": {"k0_agent": "codebase-info", "k0_effort": "high", "k0_attempt": 2},
         },
     )
 

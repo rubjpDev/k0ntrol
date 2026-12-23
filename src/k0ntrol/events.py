@@ -2,7 +2,7 @@
 
 One append-only file, `.k0-mem/events.jsonl`, one JSON line per event. The
 schema is the contract in spec #33 ("Events and Langfuse"): every line has
-`ts` (ISO UTC, ms), `kind`, and `run` — or `chat` for `/ask`. Fields that do
+`ts` (ISO UTC, ms), `kind`, and `run` — or `chat` for `/codebase-info`. Fields that do
 not apply are omitted, never `null`. No prompts, completions, file contents
 or tool arguments other than `path` (file tools) and `host` (the hostname of
 a tool call's `url` argument, for the network tools) are ever written.
@@ -19,7 +19,7 @@ exists and does not already cover it.
 
 `run_start` may also carry `session`: the id of the REPL sitting that started
 or resumed the run (the stem of its `.k0-mem/sessions/<id>.txt` file, also the
-Langfuse session of task runs and `/ask` chats), so the log can group runs
+Langfuse session of task runs and `/codebase-info` chats), so the log can group runs
 by sitting. Omitted when no sitting is known.
 
 `EventWriter` appends lines for harness events (`run_start`, `agent`,
@@ -138,7 +138,7 @@ def new_run_id() -> str:
 
 
 def new_chat_id() -> str:
-    """A fresh `chat` id for a `/ask` exchange. Same format as a run id."""
+    """A fresh `chat` id for a `/codebase-info` exchange. Same format as a run id."""
     return new_run_id()
 
 
@@ -174,12 +174,22 @@ def clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+# Run kinds keep their old names in state, checkpoints and events, so paused
+# runs still resume; messages name the command instead (ADR 0018).
+_KIND_COMMANDS = {"research": "/product-research", "plan": "/story-refinement"}
+
+
+def kind_command(kind: object) -> str:
+    """The REPL command that starts a run of ``kind``."""
+    return _KIND_COMMANDS.get(str(kind), f"/{kind}")
+
+
 @dataclass(frozen=True)
 class RunHeader:
     """What a ``run_start`` event says about the work and where it runs.
 
     ``work_item`` is the tracker reference (``#42``), ``title`` its title;
-    a free-form run has a ``task`` instead, a ``/research`` question a
+    a free-form run has a ``task`` instead, a ``/product-research`` question a
     ``question``. ``branch`` and ``worktree`` (a linked worktree's path)
     say where it works.
     """
@@ -218,7 +228,7 @@ class RunHeader:
 class EventWriter:
     """Appends one JSON line per event to `path`.
 
-    Bound to exactly one scope: a `run` id, or a `chat` id for `/ask`.
+    Bound to exactly one scope: a `run` id, or a `chat` id for `/codebase-info`.
     `progress`, when given, is called with each written event (for the
     REPL's progress lines); it may never break a write.
     """

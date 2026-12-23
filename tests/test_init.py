@@ -208,7 +208,7 @@ def test_anthropic_provider_flag_writes_claude_defaults_to_user_config(tmp_path)
         "effort": "medium",
     }
     assert cfg["agents"]["reviewer"]["model"] == "claude-opus-5-5"
-    for name in ("chatty",):
+    for name in ("codebase-info",):
         assert "effort" not in cfg["agents"][name]
     for name in ("bulk_read", "reflect"):
         entry = cfg["helpers"][name]
@@ -221,7 +221,7 @@ def test_init_maps_only_supported_agents_onto_their_tiers(tmp_path):
     code, _ = init_lines(tmp_path, tracker="github", provider="anthropic")
     assert code == 0
     cfg = read_user_config(tmp_path / "home")
-    assert set(cfg["agents"]) == {"planner", "researcher", "implementer", "reviewer", "chatty"}
+    assert set(cfg["agents"]) == {"planner", "researcher", "implementer", "reviewer", "codebase-info"}
     assert cfg["agents"]["planner"] == {
         "provider": "anthropic",
         "model": "claude-opus-5-5",
@@ -263,7 +263,7 @@ def test_openai_init_asks_one_model_per_tier(tmp_path):
     for name in ("planner", "researcher", "reviewer"):
         assert cfg["agents"][name]["model"] == "gpt-x-strong"
     assert cfg["agents"]["implementer"]["model"] == "gpt-x-mid"
-    assert cfg["agents"]["chatty"]["model"] == "gpt-x-light"
+    assert cfg["agents"]["codebase-info"]["model"] == "gpt-x-light"
     assert cfg["helpers"]["bulk_read"]["model"] == "gpt-x-light"
     assert cfg["helpers"]["reflect"]["model"] == "gpt-x-light"
 
@@ -294,7 +294,7 @@ def test_ollama_init_offers_only_installed_tool_capable_models(tmp_path):
     assert cfg["agents"]["implementer"]["provider"] == "ollama"
 
 
-ROSTER = {"planner", "researcher", "implementer", "reviewer", "chatty"}
+ROSTER = {"planner", "researcher", "implementer", "reviewer", "codebase-info"}
 
 
 @pytest.mark.parametrize("provider", ["gemini", "vertex"])
@@ -635,3 +635,16 @@ def test_cli_init_accepts_tracker_and_provider_flags(
     )
     assert cfg["agents"]["reviewer"]["model"] == "claude-opus-5-5"
 
+
+def test_init_on_an_old_user_config_leaves_only_the_new_agent_key(tmp_path):
+    user_dir = tmp_path / "home" / ".k0ntrol"
+    user_dir.mkdir(parents=True)
+    (user_dir / "config.yaml").write_text(
+        "agents:\n  chatty: {model_calls: 30}\n", encoding="utf-8"
+    )
+    code, _ = init_lines(tmp_path, tracker="github", provider="anthropic")
+    assert code == 0
+    agents = read_user_config(tmp_path / "home")["agents"]
+    assert "chatty" not in agents
+    assert agents["codebase-info"]["model_calls"] == 30
+    assert agents["codebase-info"]["provider"] == "anthropic"

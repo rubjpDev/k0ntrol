@@ -222,7 +222,7 @@ def test_missing_required_credential_is_an_error_naming_only_the_var():
 def openai_cfg():
     return cfg_with(
         agent_entries={"planner": {"provider": "openai", "model": "gpt-6-luna"},
-                       "chatty": {"provider": "openai", "model": "gpt-6-luna"}},
+                       "codebase-info": {"provider": "openai", "model": "gpt-6-luna"}},
         helpers={"reflect": {"provider": "openai", "model": "gpt-6-luna"}},
     )
 
@@ -242,7 +242,7 @@ def test_a_langchain_credential_error_maps_to_k0s_own_message():
     def langchain_init(model, **kwargs):
         raise ValueError("Missing credentials. Please pass an `api_key`")
 
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "openai_compatible", "model": "m"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "openai_compatible", "model": "m"}})
     checks = free_checks(cfg, environ={}, init=langchain_init)
 
     details = [c.detail for c in errors(checks)]
@@ -252,7 +252,7 @@ def test_a_langchain_credential_error_maps_to_k0s_own_message():
 def test_a_missing_gemini_key_is_one_error_naming_the_variable():
     cfg = cfg_with(agent_entries={
         "planner": {"provider": "gemini", "model": "gemini-helium"},
-        "chatty": {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
+        "codebase-info": {"provider": "gemini", "model": "gemini-3.5-flash-lite"},
     })
     checks = free_checks(cfg, environ={})
 
@@ -463,7 +463,7 @@ def test_ollama_model_with_tools_capability_is_ok():
 
 
 def test_lmstudio_unreachable_is_an_error():
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m"}})
 
     def fetch(url, payload=None):
         raise ConnectionError("refused")
@@ -476,7 +476,7 @@ def test_lmstudio_unreachable_is_an_error():
 
 
 def test_lmstudio_model_not_loaded_is_an_error():
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m1"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m1"}})
 
     def fetch(url, payload=None):
         return {"data": [{"id": "other-model"}]}
@@ -489,7 +489,7 @@ def test_lmstudio_model_not_loaded_is_an_error():
 
 
 def test_lmstudio_loaded_model_is_ok_but_tool_calling_warns():
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m1"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m1"}})
 
     def fetch(url, payload=None):
         return {"data": [{"id": "m1"}]}
@@ -502,7 +502,7 @@ def test_lmstudio_loaded_model_is_ok_but_tool_calling_warns():
 
 
 def mlx_checks(fetch):
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "mlx", "model": "qwen"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "mlx", "model": "qwen"}})
     return [c for c in free_checks(cfg, fetch=fetch) if c.name == "provider mlx"]
 
 
@@ -534,7 +534,7 @@ def test_an_unlisted_mlx_model_only_warns():
 def test_lmstudio_results_keep_their_exact_wording():
     cfg = cfg_with(agent_entries={
         "planner": {"provider": "lmstudio", "model": "m1"},
-        "chatty": {"provider": "lmstudio", "model": "m2"},
+        "codebase-info": {"provider": "lmstudio", "model": "m2"},
     })
     checks = free_checks(cfg, fetch=lambda url, payload=None: {"data": [{"id": "m1"}]})
 
@@ -623,7 +623,7 @@ def test_live_makes_one_call_per_distinct_provider_model():
         agent_entries={
             "coder": {"provider": "anthropic", "model": "claude-x"},
             "reviewer": {"provider": "anthropic", "model": "claude-x"},
-            "chatty": {"provider": "anthropic", "model": "claude-y"},
+            "codebase-info": {"provider": "anthropic", "model": "claude-y"},
         },
     )
     checks = live_checks(cfg, init)
@@ -702,7 +702,7 @@ def with_user_config(monkeypatch, tmp_path):
     home = tmp_path / "home"
     (home / ".k0ntrol").mkdir(parents=True)
     (home / ".k0ntrol" / "config.yaml").write_text(
-        "agents:\n  chatty: {provider: anthropic, model: claude-x}\n")
+        "agents:\n  codebase-info: {provider: anthropic, model: claude-x}\n")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(tmp_path)
 
@@ -784,7 +784,7 @@ def test_each_model_reports_its_route_and_the_effort_sent():
     cfg = cfg_with(
         agent_entries={
             "coder": {"provider": "anthropic", "model": "claude-x", "effort": "high"},
-            "chatty": {"provider": "ollama", "model": "qwen3:8b"},
+            "codebase-info": {"provider": "ollama", "model": "qwen3:8b"},
         },
         providers={"ollama": {"base_url": "http://box:11434"}},
     )
@@ -795,8 +795,8 @@ def test_each_model_reports_its_route_and_the_effort_sent():
     assert "anthropic/claude-x" in details["agents.coder"]
     assert "provider default" in details["agents.coder"]
     assert "effort high" in details["agents.coder"]
-    assert "http://box:11434" in details["agents.chatty"]
-    assert "effort none" in details["agents.chatty"]
+    assert "http://box:11434" in details["agents.codebase-info"]
+    assert "effort none" in details["agents.codebase-info"]
 
 
 def test_a_dropped_effort_reads_as_not_sent():

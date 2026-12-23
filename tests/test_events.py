@@ -108,7 +108,7 @@ def test_chat_binding_writes_chat_not_run(tmp_path):
     path = tmp_path / ".k0-mem" / "events.jsonl"
     path.parent.mkdir(parents=True)
     writer = EventWriter(path, chat="b" * 32)
-    writer.emit("model", agent="chatty", ok=True)
+    writer.emit("model", agent="codebase-info", ok=True)
     (event,) = read_events(path)
     assert event["chat"] == "b" * 32
     assert "run" not in event

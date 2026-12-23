@@ -8,7 +8,7 @@ terminal: :func:`apply_key` (one key in, new state out), :func:`render_box`
 Only the byte read at the bottom of the file touches the terminal.
 
 ```
-╭─ chat ─────────────────────────────────────────────────╮
+╭─ codebase-info ────────────────────────────────────────╮
 │ ❯ what does slugify do?                                │
 ╰────────────────────────────────────────────────────────╯
   bedrock · 25s · ↑ 3.9k ↓ 473 · ≈ $0.0012 · shift+tab mode · ? shortcuts
@@ -39,7 +39,7 @@ except ImportError:  # pragma: no cover - Windows
     tty_mode = None  # type: ignore[assignment]
 
 HISTORY_LIMIT = 1000
-MIN_WIDTH = 20
+MIN_WIDTH = 21  # the longest mode names just fit the top border
 FRAME_PADDING = 6  # "│ ❯ " on the left, " │" on the right
 ESC = "\x1b"
 PASTE_START = "\x1b[200~"
@@ -61,14 +61,20 @@ class Mode:
 
 
 DEFAULT_MODES = (
-    Mode("chat", "brand", "ask about this repo"),
-    Mode("plan", "accent", "new work: Q&A, then a spec and its tickets"),
+    Mode("codebase-info", "brand", "ask about this repo"),
+    Mode("product-research", "warn", "chart a decision Map and work its decisions"),
+    Mode("story-refinement", "accent", "new work: rounds of questions, then a spec and its tickets"),
     Mode("implement", "ok", "build #<ticket> or a task, test-first"),
 )
 _PREFIX_MODES = {
-    "/plan": "plan",
+    "/codebase-info": "codebase-info",
+    "/product-research": "product-research",
+    "/story-refinement": "story-refinement",
     "/implement": "implement",
-    "/ask": "chat",
+    # The names before 0.1.2 still work, unlisted (ADR 0018).
+    "/ask": "codebase-info",
+    "/research": "product-research",
+    "/plan": "story-refinement",
 }
 
 
@@ -116,7 +122,7 @@ Handler = Callable[[EditorState, Env], Outcome]
 
 
 def prefix_mode_name(buffer: str) -> str | None:
-    """The mode a typed prefix forces (``/plan``, ``/implement``, ``/ask``)."""
+    """The mode a typed prefix forces (``/story-refinement``, ``/implement``, ``/codebase-info``)."""
     words = buffer.split(maxsplit=1)
     if not words:
         return None

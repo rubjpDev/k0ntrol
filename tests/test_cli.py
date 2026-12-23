@@ -57,18 +57,18 @@ def test_ask_streams_the_answer_on_one_line(capsys, monkeypatch, tmp_path):
     def fake_ask(question, **kwargs):
         for delta in ("an ", "answer"):
             kwargs["on_text"](delta)
-        kwargs["write"]("model chatty ok")
+        kwargs["write"]("model codebase-info ok")
 
     real = session.run_session
     monkeypatch.setattr(
         "k0ntrol.cli.run_session", lambda *a, **k: real(*a, ask=fake_ask, **k)
     )
     monkeypatch.chdir(tmp_path)
-    answers = iter(["/ask what is x?", "/quit"])
+    answers = iter(["/codebase-info what is x?", "/quit"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
 
     assert main([]) == 0
-    assert "an answer\nmodel chatty ok\n" in capsys.readouterr().out
+    assert "an answer\nmodel codebase-info ok\n" in capsys.readouterr().out
 
 
 def test_help_says_bare_k0_opens_the_repl_and_doctor_is_honest_about_live(capsys):

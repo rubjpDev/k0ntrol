@@ -46,6 +46,7 @@ from k0ntrol.events import (  # noqa: E402
     ProgressRenderer,
     RunHeader,
     events_path,
+    kind_command,
     new_run_id,
     run_cost,
 )
@@ -97,7 +98,7 @@ _BUILDERS = {
 
 # The roster each run kind uses; the free doctor checks gate start on it.
 # Every agent gets the bulk_read tool, so the helper is part of each roster
-# (#61, same gate /ask already applies).
+# (#61, same gate /codebase-info already applies).
 _ROSTER = {
     "implement": ("agents.implementer", "helpers.bulk_read"),
     "plan": ("agents.planner", "helpers.bulk_read"),
@@ -138,7 +139,7 @@ class Outcome:
     model_calls: int = 0
     branch: str | None = None  # the run's branch, for the done line (#228)
     change_url: str | None = None  # the draft PR's URL
-    published: tuple[tuple[str, str], ...] = ()  # (ref, url) per issue /plan opened
+    published: tuple[tuple[str, str], ...] = ()  # (ref, url) per issue /story-refinement opened
 
 
 @dataclass(frozen=True)
@@ -188,10 +189,10 @@ def start(
 
     ``/implement <task>`` runs the working-tree path (#116) and
     ``/implement #<n>`` the tracker path on a ready work item (#117);
-    ``/plan <idea>`` and ``/plan #<n>`` run the Q&A definition (#120);
-    ``/research <question>`` charts a Map of decision tickets (#124) and
-    ``/research #<n>`` works the map's next unblocked one (#125);
-    ``/triage #<n>`` runs the Q&A and the outcome gate (#128).
+    ``/story-refinement <idea>`` and ``/story-refinement #<n>`` run story refinement (#120);
+    ``/product-research <question>`` charts a Map of decision tickets (#124) and
+    ``/product-research #<n>`` works the map's next unblocked one (#125);
+    ``/triage #<n>`` runs the question rounds and the outcome gate (#128).
     Refuses — ``RunRefused`` — on bad usage, a missing tracker or work
     item, an untrusted issue body, a work item not ready for an agent, a
     dirty tree (``.k0-mem/`` ignored), failed doctor checks, a failed
@@ -336,7 +337,7 @@ def abandon(run_id: str, *, root: Path) -> None:
     try:
         kind = _run_kind(saver, run_id)
         if kind not in ("plan", "research", "triage"):  # no uncommitted work
-            _refuse_dirty(root, f"/{kind}" if kind else "another run")
+            _refuse_dirty(root, kind_command(kind) if kind else "another run")
         saver.delete_thread(run_id)
         if kind == "implement":
             drop_worktree_snapshot(root, worktree_snapshot_dir(root, run_id))
@@ -436,8 +437,8 @@ def _itemless_run(busy: list[tuple[str, str, dict]], kind: str, input_text: str)
 def _resume_command(values: dict) -> str:
     """The REPL command that offers an open run back."""
     if values.get("item_ref"):
-        return f"/{values.get('kind', 'implement')} #{values['item_ref']}"
-    return f"/{values.get('kind')} <task>"
+        return f"{kind_command(values.get('kind', 'implement'))} #{values['item_ref']}"
+    return f"{kind_command(values.get('kind'))} <task>"
 
 
 def _doctor_gate(
@@ -460,8 +461,8 @@ def _services_for(
     """The non-model services this run's path needs (#179).
 
     ``"github"`` — ``gh`` auth and an ``origin`` remote — gates the same
-    paths that require a tracker: every ``/research`` and ``/triage`` run
-    and the ``#<n>`` forms of ``/implement`` and ``/plan``. ``"search"``
+    paths that require a tracker: every ``/product-research`` and ``/triage`` run
+    and the ``#<n>`` forms of ``/implement`` and ``/story-refinement``. ``"search"``
     gates only when a rostered agent's allowlist carries ``web_search``,
     so a missing optional search credential never blocks unaffected
     agents.
@@ -484,8 +485,8 @@ def _roster_searches(roster: tuple[str, ...]) -> bool:
 
 def _tracker_required(kind: str, input_text: str) -> bool:
     """The paths that cannot run trackerless — and so need GitHub auth and
-    an ``origin`` remote (#179): every ``/research`` and ``/triage`` run,
-    and the ``#<n>`` forms of ``/implement`` and ``/plan``."""
+    an ``origin`` remote (#179): every ``/product-research`` and ``/triage`` run,
+    and the ``#<n>`` forms of ``/implement`` and ``/story-refinement``."""
     return kind in ("research", "triage") or (
         kind in ("implement", "plan") and input_text.startswith("#")
     )
@@ -495,7 +496,7 @@ def _roster_for(kind: str, input_text: str) -> tuple[str, ...]:
     """The roster the doctor gate checks on this run's path:
     ``/implement #<n>`` also runs REVIEWER (#118); the working-tree path
     never does, so it must not be refused for a reviewer's provider.
-    ``/research #<n>`` may run RESEARCHER on a decision ticket (#125)."""
+    ``/product-research #<n>`` may run RESEARCHER on a decision ticket (#125)."""
     if kind == "implement" and input_text.startswith("#"):
         return ("agents.implementer", "agents.reviewer", "helpers.bulk_read")
     if kind == "research" and input_text.startswith("#"):
@@ -551,12 +552,12 @@ def _form_ok(kind: str, text: str) -> bool:
 
 def _usage(kind: str) -> str:
     if kind == "research":
-        return "usage: /research <question> | /research #<issue>"
+        return "usage: /product-research <question> | /product-research #<issue>"
     if kind in ("implement", "plan"):
-        return f"usage: /{kind} <task> | /{kind} #<issue>"
+        return f"usage: {kind_command(kind)} <task> | {kind_command(kind)} #<issue>"
     if kind == "triage":
         return "usage: /triage #<issue>"
-    return f"usage: /{kind} <task>"
+    return f"usage: {kind_command(kind)} <task>"
 
 
 def _usage_ok(input_text: str) -> bool:
@@ -581,7 +582,7 @@ def _header(
     kind: str, work_item: str | None, title: str | None, text, root: Path
 ) -> dict:
     """The ``run_start`` fields naming the work (#228): the item and its
-    title; else a ``/research`` question or a free-form task. A research
+    title; else a ``/product-research`` question or a free-form task. A research
     question has no location; every other run adds its branch and a linked
     worktree's path."""
     if work_item is None and kind == "research":
@@ -628,7 +629,7 @@ def _warn_local_only(kind: str, item, root: Path, write) -> None:
 def _tracker_for(kind: str, cfg: dict, root: Path, tracker, *, required: bool):
     """A work-item run cannot run trackerless: build the configured adapter.
 
-    ``/plan <idea>`` never requires one, but the question-limit hand off
+    ``/story-refinement <idea>`` never requires one, but the question-limit hand off
     publishes a Map (#127), so a configured tracker joins a plan run too.
     """
     if tracker is not None:
@@ -640,7 +641,7 @@ def _tracker_for(kind: str, cfg: dict, root: Path, tracker, *, required: bool):
 
 def _optional_tracker(kind: str, cfg: dict, root: Path):
     """The tracker a run may use but needn't: a configured GitHub tracker
-    joins ``/plan`` runs so the hand off can publish (#127)."""
+    joins ``/story-refinement`` runs so the hand off can publish (#127)."""
     if kind == "plan" and cfg.get("tracker") == "github":
         return GhTracker(
             subprocess_runner(root), trusted_authors=_trusted_authors(cfg)
@@ -654,9 +655,9 @@ def _required_tracker(kind: str, cfg: dict, root: Path):
         (cfg[key] for key in ("vcs", "tracker") if cfg.get(key, "github") != "github"), None
     )
     if unshipped:
-        raise RunRefused(f"/{kind} only works with GitHub in 0.1.0, not {unshipped}")
+        raise RunRefused(f"{kind_command(kind)} only works with GitHub in 0.1.0, not {unshipped}")
     if cfg.get("tracker") is None:
-        raise RunRefused(f"/{kind} needs a tracker; run k0 init --tracker github")
+        raise RunRefused(f"{kind_command(kind)} needs a tracker; run k0 init --tracker github")
     return GhTracker(
         subprocess_runner(root), trusted_authors=_trusted_authors(cfg)
     )
@@ -687,18 +688,18 @@ def _item_preflight(kind: str, input_text: str, tracker, root: Path):
     """The work-item commands' last refusals: dirty tree, then the item read.
 
     ``/implement`` goes through it only for ``#<n>``, whose
-    item must also be ready for an agent (#117). ``/plan`` and ``/research``
+    item must also be ready for an agent (#117). ``/story-refinement`` and ``/product-research``
     read the ``#<n>`` item but never touch the tree, so no dirt or label is
     checked — planning is what readies work (#120), and the map a research
     run works is the carrier it indexes onto (#125). ``/triage`` reads it
-    the same way (#128). A ``/research #<n>`` carrier must be a Map —
+    the same way (#128). A ``/product-research #<n>`` carrier must be a Map —
     another parent's children are no decision tickets.
     """
     if kind in ("plan", "research", "triage"):
         return _read_only_item(kind, input_text, tracker, root)
     if kind != "implement" or not input_text.startswith("#"):
         return None
-    _refuse_dirty(root, f"/{kind}")
+    _refuse_dirty(root, kind_command(kind))
     item = _work_item(input_text, tracker, root, kind)
     if kind == "implement" and item is not None:
         _refuse_not_ready(item, tracker)
@@ -707,7 +708,7 @@ def _item_preflight(kind: str, input_text: str, tracker, root: Path):
 
 def _read_only_item(kind: str, input_text: str, tracker, root: Path):
     """The ``#<n>`` read for the planning kinds — no tree, no label; but
-    a ``/research #<n>`` carrier must be a Map, and ``/plan #<n>`` on
+    a ``/product-research #<n>`` carrier must be a Map, and ``/story-refinement #<n>`` on
     a Map waits for its decision tickets to be all decided (#126)."""
     item = _work_item(input_text, tracker, root, kind)
     if kind == "research" and item is not None:
@@ -718,7 +719,7 @@ def _read_only_item(kind: str, input_text: str, tracker, root: Path):
 
 
 def _refuse_open_decisions(item, tracker) -> None:
-    """``/plan #<n>`` on a Map drafts the spec from its decisions —
+    """``/story-refinement #<n>`` on a Map drafts the spec from its decisions —
     only once they are all decided; a map with decision tickets still
     open is refused, naming how many (#126)."""
     try:
@@ -732,7 +733,7 @@ def _refuse_open_decisions(item, tracker) -> None:
         raise RunRefused(
             f"map #{item.ref} still has {pending} open decision "
             f"ticket{'s' if pending != 1 else ''} — work them "
-            f"with /research #{item.ref} first"
+            f"with /product-research #{item.ref} first"
         )
 
 
@@ -746,13 +747,13 @@ def _undecided(child, item, tracker) -> bool:
 
 
 def _refuse_not_map(item) -> None:
-    """``/research #<n>`` works a Map's decision tickets — a work item
+    """``/product-research #<n>`` works a Map's decision tickets — a work item
     whose body carries no Map sections has none to pick."""
     if is_map(item):
         return
     raise RunRefused(
-        f"work item #{item.ref} is not a Map — /research #<n> works a "
-        "Map's decision tickets; chart one with /research <question>"
+        f"work item #{item.ref} is not a Map — /product-research #<n> works a "
+        "Map's decision tickets; chart one with /product-research <question>"
     )
 
 
@@ -800,7 +801,7 @@ def _untrusted_next_step(kind: str) -> str:
     ``#<n>``, so it routes through a new trusted-author issue (#180)."""
     if kind == "triage":
         return "restate the work yourself as a new issue, then /triage #<new-issue>"
-    return f"restate the work yourself: /{kind} <task>"
+    return f"restate the work yourself: {kind_command(kind)} <task>"
 
 
 def _refuse_ended_work(item, tracker, root: Path) -> None:
@@ -865,8 +866,8 @@ def _kind_state(
 
 
 def _research_state(cfg: dict, item) -> dict:
-    """``/research``'s fields: the charted map's own, plus — for
-    ``/research #<n>`` — the decision-ticket path layered on top (#125)."""
+    """``/product-research``'s fields: the charted map's own, plus — for
+    ``/product-research #<n>`` — the decision-ticket path layered on top (#125)."""
     state: dict = {"map": None, "decision_refs": [], "planner_attempts": 0}
     if item is not None:
         state.update(_research_item_state(cfg, item))
@@ -901,8 +902,8 @@ def _triage_state(cfg: dict, item) -> dict:
 
 
 def _research_item_state(cfg: dict, item) -> dict:
-    """The ``/research #<n>`` fields layered over the shared run state
-    (#125): the map's next unblocked decision ticket and the short Q&A a
+    """The ``/product-research #<n>`` fields layered over the shared run state
+    (#125): the map's next unblocked decision ticket and the question rounds a
     Q&A ticket may take before its gate.
     """
     return {
@@ -924,9 +925,9 @@ def _research_item_state(cfg: dict, item) -> dict:
 
 
 def _plan_state(cfg: dict, item) -> dict:
-    """The ``/plan`` fields layered over the shared run state (#120).
+    """The ``/story-refinement`` fields layered over the shared run state (#120).
 
-    For ``/plan #<n>`` the idea is the work item's body; the title goes to
+    For ``/story-refinement #<n>`` the idea is the work item's body; the title goes to
     PLANNER's brief alongside it.
     """
     state = {
@@ -1027,8 +1028,8 @@ def _session_id(ctx: RunContext, values: dict) -> str | None:
 
 
 def _sitting_session(ctx: RunContext) -> str | None:
-    """``/implement <task>``, ``/plan <idea>`` and
-    ``/research <question>`` have no work item: their session is the
+    """``/implement <task>``, ``/story-refinement <idea>`` and
+    ``/product-research <question>`` have no work item: their session is the
     sitting. A ``#<n>`` run's is always the work item, which outlives any
     one sitting."""
     return ctx.session if ctx.kind in ("implement", "plan", "research") else None
@@ -1105,7 +1106,7 @@ def _advance(
         payload = state.interrupts[0].value
         assert decision is not None
         _check_decision(payload, decision)
-        # A gate with no listed answers takes a free line (the Q&A round):
+        # A gate with no listed answers takes a free line (the question round):
         # the event records that it was answered, never the line itself.
         verb = _decision_verb(decision) if payload.get("answers") else "answered"
         ctx.writer.gate(payload["gate"], _DECISIONS.get(verb, verb))
@@ -1193,7 +1194,7 @@ def _finish(ctx: RunContext, graph, run_id: str, config: RunnableConfig) -> Resu
 
 
 def _published(values: dict) -> tuple[tuple[str, str], ...]:
-    """``/plan``'s published spec and tickets as ``(ref, url)`` pairs."""
+    """``/story-refinement``'s published spec and tickets as ``(ref, url)`` pairs."""
     if not values.get("ticket_urls"):
         return ()
     pairs = [(values["item_ref"], values.get("item_url", ""))]

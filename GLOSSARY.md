@@ -7,16 +7,16 @@ k0ntrol (`k0`) is a local harness for coding agents: a human defines work and ap
 ### Workflow
 
 **Agent**:
-A model with its own prompt and tool allowlist that the harness runs with fresh context: PLANNER, RESEARCHER, IMPLEMENTER and REVIEWER as nodes of the workflow graph, CHATTY on its own for `/ask`.
+A model with its own prompt and tool allowlist that the harness runs with fresh context: PLANNER, RESEARCHER, IMPLEMENTER and REVIEWER as nodes of the workflow graph, CODEBASE-INFO on its own for `/codebase-info`.
 _Avoid_: Mode, worker, bot
 
 **PLANNER**:
-The agent that runs a Q&A definition with the human and turns its answers into the work to build.
+The agent that runs story refinement with the human and turns its answers into the work to build.
 _Avoid_: SPEC, griller, interviewer
 
-**Q&A definition**:
+**Story refinement**:
 The planning session in which PLANNER asks the human numbered questions in rounds, each with its recommended answer, until nothing is left to decide or the question limit is reached.
-_Avoid_: Grilling, interview, refinement
+_Avoid_: Grilling, interview, Q&A definition
 
 **RESEARCHER**:
 The read-only agent that answers a research decision ticket from primary sources on the web and proposes the decision, with citations.
@@ -59,7 +59,7 @@ One execution of the workflow graph for a work item or a task entered at the pro
 _Avoid_: Job, session, attempt
 
 **Limit**:
-A cap the harness enforces on how many model calls one agent run may make, how many automatic attempts one loop of a run may take, or how many questions one Q&A definition may ask. Hitting one pauses the run until the human decides how it goes on.
+A cap the harness enforces on how many model calls one agent run may make, how many automatic attempts one loop of a run may take, or how many questions one story refinement may ask. Hitting one pauses the run until the human decides how it goes on.
 _Avoid_: Budget, quota
 
 **Slice journal**:
@@ -85,7 +85,7 @@ One issue in the tracker (a GitHub issue, a Jira or Linear task); the carrier of
 _Avoid_: Spec file, task file
 
 **Spec**:
-The parent work item a Q&A definition produces: the problem, the solution, the user stories and the decisions, with its tickets beneath it. In Jira terms, an epic.
+The parent work item story refinement produces: the problem, the solution, the user stories and the decisions, with its tickets beneath it. In Jira terms, an epic.
 _Avoid_: Epic (outside Jira), brief, design doc
 
 **Ticket**:
@@ -93,7 +93,7 @@ A child work item of a spec: one thin slice that works end to end, names the tic
 _Avoid_: Task (alone), story, subtask
 
 **Map**:
-The work item `/research` charts when a question is too foggy to settle in one Q&A definition: its destination, the decisions so far, and decision tickets beneath it.
+The work item `/product-research` charts when a question is too foggy to settle in one story refinement: its destination, the decisions so far, and decision tickets beneath it.
 _Avoid_: Roadmap, research plan
 
 **Decision ticket**:

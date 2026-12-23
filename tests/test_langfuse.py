@@ -464,7 +464,7 @@ def test_ask_is_its_own_trace(tmp_path):
     handler = _RecordingHandler()
     made = []
     cfg = cfg_with(
-        {"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}},
+        {"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}},
         helpers={"bulk_read": {"provider": "anthropic", "model": "m"}},
     )
     model = FakeChatModel(messages=[AIMessage(content="the answer")])
@@ -499,7 +499,7 @@ def test_ask_session_is_the_sitting(tmp_path):
     handler = _RecordingHandler()
     made = []
     cfg = cfg_with(
-        {"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}},
+        {"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}},
         helpers={"bulk_read": {"provider": "anthropic", "model": "m"}},
     )
     model = FakeChatModel(messages=[AIMessage(content="the answer")])
