@@ -19,6 +19,7 @@ carves out: a provider's own web search (``NATIVE_SEARCH_TOOLS``) may fill the `
 PLANNER and RESEARCHER.
 """
 
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.tools import BaseTool
+from langchain_quickjs import CodeInterpreterMiddleware
 from langgraph.types import Command
 from pydantic import BaseModel, Field, model_validator
 
@@ -119,6 +121,14 @@ ALLOWLISTS: dict[str, tuple[str, ...]] = {
     + _TRACKER_TOOLS,
     "reviewer": _BASE_READ_TOOLS + ("read_work_item", "read_change_diff"),
 }
+
+# PoC K0-2: CODEBASE-INFO may call its read tools from JavaScript. ``both``
+# adds ``run_code`` next to the direct tools; ``only`` leaves it alone.
+# ponytail: an env var, not a config key, so the three setups of the PoC
+# compare without a schema change; a release puts it on the allowlist.
+_RUN_CODE_ENV = "K0_RUN_CODE"
+_RUN_CODE_MODES = ("", "both", "only")
+_RUN_CODE_TIMEOUT = 5.0  # seconds of JavaScript; waiting on tools is free
 
 # A model→tools round costs four super-steps in the compiled agent graph
 # (before_model, model, after_model, tools), plus start/end bookkeeping.
@@ -500,9 +510,12 @@ def build_agent(
                 agent=name, model=entry["model"], provider=entry["provider"]
             )
         )
+    run_code = _run_code_mode(name)
+    if run_code:
+        middleware.append(_run_code_middleware(checked))
     graph = create_agent(
         model,
-        tools=checked,
+        tools=[] if run_code == "only" else checked,
         system_prompt=_system_prompt(name, root),
         response_format=_RESPONSE_FORMATS.get(name),
         middleware=middleware,
@@ -514,6 +527,29 @@ def build_agent(
         checked,
         model_calls=entry["model_calls"],
         effort=entry.get("effort"),
+    )
+
+
+def _run_code_mode(name: str) -> str:
+    """The PoC's setup for agent ``name``: ``""`` (off), ``both`` or ``only``."""
+    mode = os.environ.get(_RUN_CODE_ENV, "")
+    if mode not in _RUN_CODE_MODES:
+        raise ValueError(f"{_RUN_CODE_ENV} must be both or only, got {mode!r}")
+    return mode if name == "codebase-info" else ""
+
+
+def _run_code_middleware(tools: Sequence[Any]) -> AgentMiddleware[Any, Any, Any]:
+    """The ``run_code`` tool: a program may call exactly ``tools``.
+
+    Those calls skip the tool node, so the tools' own guards are what
+    protects them. The interpreter closes when the agent run ends.
+    """
+    return CodeInterpreterMiddleware(
+        tool_name="run_code",
+        mode="turn",
+        subagents=False,
+        timeout=_RUN_CODE_TIMEOUT,
+        ptc=list(tools),
     )
 
 

@@ -36,9 +36,10 @@ def test_runtime_dependencies_are_the_approved_closed_list():
     assert dependencies == [
         "pyyaml>=6",
         "rich>=13",
-        "langgraph>=1.2.17,<1.3",
-        "langchain>=1.4.7,<1.5",
+        "langgraph>=1.3.4,<2",
+        "langchain>=1.7,<2",
         "langgraph-checkpoint-sqlite>=3.1.2,<3.2",
+        "langchain-quickjs==0.4.3",  # PoC K0-2; a release needs its ADR
     ]
 
 

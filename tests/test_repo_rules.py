@@ -14,7 +14,14 @@ SCRIPTS = REPO_ROOT / "scripts"
 
 # The closed list of runtime dependencies (ADR-0005, ADR-0008). Adding one is a
 # decision: record it in an ADR, then add it here.
-RUNTIME_DEPENDENCIES = {"pyyaml", "rich", "langgraph", "langchain", "langgraph-checkpoint-sqlite"}
+RUNTIME_DEPENDENCIES = {
+    "pyyaml",
+    "rich",
+    "langgraph",
+    "langchain",
+    "langgraph-checkpoint-sqlite",
+    "langchain-quickjs",  # PoC K0-2; a release needs its ADR
+}
 
 # ponytail: ratchet baseline. Public functions that predate the check; fix one
 # and drop it from this set. New public functions must be fully annotated.
