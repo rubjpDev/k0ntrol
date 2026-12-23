@@ -1,10 +1,12 @@
-# Issue tracker: GitHub
+# Issue tracker: Linear
 
-Issues and specs for this repo live as GitHub issues on `rubjpDev/k0ntrol`. Use the `gh` CLI for all operations; it infers the repo from `git remote -v` inside a clone.
+Issues and specs for this repo live in Linear, in the `k0ntrol` team (ID prefix `K0`). The workspace's other teams belong to other products. Code, branches, pull requests and CI stay on GitHub (`rubjpDev/k0ntrol`), through the `gh` CLI. Issues up to #244 are on GitHub as history; open no new ones there.
 
-Work starts from a GitHub issue. Use one issue per branch and pull request, and commit with `#<issue>: <what>`.
+Work starts from a Linear issue. Use one issue per branch and pull request, and commit with `<issue>: <what>`, where `<issue>` is the Linear ID (`K0-12: add x`). `.githooks/commit-msg` and CI enforce it.
 
-In the k0 REPL, use `/story-refinement` to publish a spec and its tickets, `/triage #<issue>` to prepare an existing issue, and `/implement #<issue>` to build one ready work item. These are k0 commands, not the contributor skills `/implement-spec` and `/wayfinder`. See the [workflow commands](../../README.md#workflow-commands).
+Do every issue operation through the Linear MCP tools (the Linear connector, or `https://mcp.linear.app/mcp`). If its tools are missing from your session, stop and ask the human to connect it; never fall back to GitHub Issues.
+
+k0's own `/triage #<issue>`, `/implement #<issue>` and `/product-research` commands only support GitHub Issues, so they do not work on this repo's tickets. Use the contributor skills (`/to-spec`, `/to-tickets`, `/triage`, `/implement`, `/implement-spec`, `/wayfinder`).
 
 ## Issue titles
 
@@ -42,7 +44,7 @@ Use it for an experiment whose job is to learn whether an approach holds, before
 - Capitalisation is fixed: `MVP`, `FEATURE`, `CHORE`, `BUG`, `PoC`.
 - Wayfinder maps and their child tickets keep the titles and labels in [Wayfinding operations](#wayfinding-operations).
 
-The title is done when the `gh issue create --title` value matches one of these shapes.
+The title is done when the Linear issue title matches one of these shapes.
 
 ## Ticket body
 
@@ -55,41 +57,37 @@ A ticket missing either is not `ready-for-agent`.
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Set the title from [Issue titles](#issue-titles). Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
+- **Create an issue**: in the `K0` team, with a Markdown description. Set the title from [Issue titles](#issue-titles).
+- **Read an issue**: fetch it by ID (`K0-12`), asking for its description, labels, relations and comments; the default result may leave some out.
+- **List issues**: filter by team, label and status. To list the sub-issues of one parent, fetch the parent with its sub-issues.
+- **Sub-issue**: set the parent when you create the issue.
+- **Comment, label, change status**: on the issue. Write tools may want its UUID instead of `K0-12`; reading the issue returns it. Add or remove single labels where the tool allows it; if it only sets the whole list, send the ones to keep as well.
+- **Close**: comment, then move the issue to Done, to Canceled when it will not be done, or to Duplicate.
 
-## Pull requests as a triage surface
+## Pull requests
+
+Open PRs on GitHub with `gh pr create`, to `develop`. Name the branch `<issue>-<slug>` with the ID in lower case (`k0-12-add-x`), and put `Closes K0-12` in the body, one line per issue the PR closes. With Linear's GitHub integration on, that links the PR and moves the issue to Done when it merges. Without it, link the PR in a comment and move the issue by hand after the merge.
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
 
-When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
-
-- **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>` for the diff.
-- **List external PRs for triage**: `gh pr list --state open --json number,title,body,labels,author,authorAssociation,comments` then keep only `authorAssociation` of `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, or `NONE` (drop `OWNER`/`MEMBER`/`COLLABORATOR`).
-- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
-
-GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
+A bare `#42` is a GitHub pull request or an old GitHub issue, never a Linear issue.
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a Linear issue.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run `gh issue view <number> --comments`.
+Read the Linear issue and its comments.
 
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (`gh api` on the sub-issues endpoint). Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/rubjpDev/k0ntrol/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/rubjpDev/k0ntrol/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body.
+- **Child ticket**: a sub-issue of the map. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
+- **Blocking**: Linear's native "blocked by" relation, set with the issue UUIDs. A ticket is unblocked when every blocker is Done, Canceled or Duplicate.
+- **Frontier query**: fetch the map with its sub-issues, each with status, assignee and relations; keep the open ones and drop any with an open blocker or an assignee; first in map order wins.
+- **Claim**: assign the issue to the driving dev, the session's first write.
+- **Resolve**: comment the answer, move the issue to Done, then append a context pointer (gist + link) to the map's Decisions-so-far.
 - **Research notes**: research tickets save their findings in `docs/research/<topic>.md` and link it from the resolution comment.
