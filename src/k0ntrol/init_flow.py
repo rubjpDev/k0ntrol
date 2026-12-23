@@ -10,9 +10,10 @@ questions from the provider decision (#14) and writes the answers:
   provider choice is personal (keys, hardware), never committed.
 
 Anthropic, Bedrock and OpenRouter take the shipped Claude defaults in their
-own model IDs; the other providers ask for one model per default tier
-(strong/middle/light), and Ollama and LM Studio offer only installed models
-that can call tools. Init ends by printing the extra to install, the env var
+own model IDs, and Gemini and Vertex the shared Gemini ones; the other
+providers ask for one model per default tier (strong/middle/light). Ollama and
+LM Studio offer only installed models that can call tools, MLX every model its
+server lists. Init ends by printing the extra to install, the env var
 to set, `k0 doctor`, and the Langfuse warning.
 """
 
@@ -24,9 +25,9 @@ import yaml
 from k0ntrol.config import AGENTS, HELPERS, ConfigError, deep_merge
 from k0ntrol.memory.layout import PROJECT_CONFIG_HEAD, init_project
 from k0ntrol.providers import (
-    LMSTUDIO_BASE_URL,
-    OLLAMA_BASE_URL,
+    MLX_START,
     REGISTRY,
+    default_base_url,
     tool_calling_models,
 )
 
@@ -52,7 +53,19 @@ _CLAUDE_TIER_MODELS = {
     },
 }
 
-# Default tiers: which roster entries share one model, and the Claude effort.
+# Gemini API and Vertex serve the same models (#242).
+_GEMINI_TIER_MODELS = {
+    "strong": "gemini-helium",
+    "middle": "gemini-helium",
+    "light": "gemini-3.5-flash-lite",
+}
+_TIER_MODELS = {
+    **_CLAUDE_TIER_MODELS,
+    "gemini": _GEMINI_TIER_MODELS,
+    "vertex": _GEMINI_TIER_MODELS,
+}
+
+# Default tiers: which roster entries share one model, and its effort.
 # RESEARCHER answers the decisions a spec is built on, so it shares the
 # strong model with PLANNER and REVIEWER; IMPLEMENTER, the heaviest caller,
 # gets the middle tier to itself (#211).
@@ -236,8 +249,8 @@ def _menu_answer(answer: str, options: list[str]) -> str | None:
 
 
 def _collect_roster(name, root, read_line, write, fetch) -> dict | None:
-    if name in _CLAUDE_TIER_MODELS:
-        return _roster(name, _CLAUDE_TIER_MODELS[name], claude=True)
+    if name in _TIER_MODELS:
+        return _roster(name, _TIER_MODELS[name], shipped=True)
     try:
         tiers = _ask_tier_models(name, root, read_line, write, fetch)
     except EOFError:
@@ -245,16 +258,16 @@ def _collect_roster(name, root, read_line, write, fetch) -> dict | None:
         return None
     if tiers is None:
         return None
-    return _roster(name, tiers, claude=False)
+    return _roster(name, tiers, shipped=False)
 
 
-def _roster(provider: str, tier_models: dict, *, claude: bool) -> dict:
+def _roster(provider: str, tier_models: dict, *, shipped: bool) -> dict:
     """`agents:`/`helpers:` entries: one provider, the tier's model."""
     roster: dict = {"agents": {}, "helpers": {}}
     for name in AGENTS + HELPERS:
         tier = _tier_of(name)
         entry = {"provider": provider, "model": tier_models[tier]}
-        if claude and tier in _TIER_EFFORT:
+        if shipped and tier in _TIER_EFFORT:
             entry["effort"] = _TIER_EFFORT[tier]
         roster["agents" if name in AGENTS else "helpers"][name] = entry
     return roster
@@ -269,7 +282,7 @@ def _tier_of(name: str) -> str:
 
 def _ask_tier_models(provider, root, read_line, write, fetch):
     """One model per tier; local providers offer only tool-capable installs."""
-    if provider in ("ollama", "lmstudio"):
+    if provider in ("ollama", "lmstudio", "mlx"):
         models = _local_tool_models(provider, root, write, fetch)
         if not models:
             return None
@@ -285,20 +298,24 @@ def _local_tool_models(provider, root, write, fetch) -> list[str] | None:
     try:
         models = tool_calling_models(provider, base_url, fetch=fetch)
     except Exception as error:
-        write(f"error: cannot list {provider} models: {_short(error)}")
+        write(f"error: cannot list {provider} models: {_short(error)}{_mlx_hint(provider)}")
         return None
     if not models:
-        write(f"error: no tool-capable {provider} models installed")
+        kind = "" if provider == "mlx" else "tool-capable "
+        write(f"error: no {kind}{provider} models installed{_mlx_hint(provider)}")
         return None
     return models
 
 
+def _mlx_hint(provider: str) -> str:
+    return f"; start it with: {MLX_START}" if provider == "mlx" else ""
+
+
 def _provider_base_url(root: Path, provider: str) -> str:
-    default = OLLAMA_BASE_URL if provider == "ollama" else LMSTUDIO_BASE_URL
     path = root / ".k0-mem" / "config.yaml"
     data = _read_mapping(path) if path.exists() else {}
     providers = data.get("providers") or {}
-    return (providers.get(provider) or {}).get("base_url") or default
+    return (providers.get(provider) or {}).get("base_url") or default_base_url(provider) or ""
 
 
 def _ask_menu(tier, models, read_line, write) -> str:
@@ -337,7 +354,7 @@ def _write_user_config(path: Path, user_data: dict, roster: dict) -> None:
 def _print_notices(providers: list[str], write) -> None:
     extras = sorted({REGISTRY[p].extra for p in providers if p in REGISTRY})
     for extra in extras:
-        write(f"install the provider extra: pip install 'k0ntrol[{extra}]'")
+        write(f"install the provider extra: pip install 'k0ntrol-cli[{extra}]'")
     for name in providers:
         _print_credential_line(name, write)
     write("run `k0 doctor` to check the setup")

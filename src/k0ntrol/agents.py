@@ -151,6 +151,9 @@ _TRANSIENT_ERROR_TYPES = frozenset(
         "ConnectionClosedError",
         "ResponseStreamingError",
         "IncompleteReadError",
+        # langchain-google-genai's 429 and 5xx; its 4xx classes stay out (#242).
+        "GoogleRateLimitError",
+        "GoogleAPIError",
     }
 )
 

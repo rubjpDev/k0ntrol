@@ -1,3 +1,4 @@
+import pytest
 import yaml
 
 from k0ntrol.cli import main
@@ -293,6 +294,58 @@ def test_ollama_init_offers_only_installed_tool_capable_models(tmp_path):
     assert cfg["agents"]["implementer"]["provider"] == "ollama"
 
 
+ROSTER = {"planner", "researcher", "implementer", "reviewer", "chatty"}
+
+
+@pytest.mark.parametrize("provider", ["gemini", "vertex"])
+def test_google_init_writes_a_full_roster_from_the_shared_table(tmp_path, provider):
+    code, _ = init_lines(tmp_path, tracker="github", provider=provider)
+
+    assert code == 0
+    cfg = read_user_config(tmp_path / "home")
+    assert set(cfg["agents"]) == ROSTER
+    assert set(cfg["helpers"]) == {"bulk_read", "reflect"}
+    assert cfg["agents"]["planner"] == {
+        "provider": provider, "model": "gemini-helium", "effort": "high"}
+    assert cfg["agents"]["implementer"] == {
+        "provider": provider, "model": "gemini-helium", "effort": "medium"}
+    assert cfg["helpers"]["reflect"] == {
+        "provider": provider, "model": "gemini-3.5-flash-lite"}
+
+
+def test_mlx_init_writes_a_full_roster_from_the_servers_list(tmp_path):
+    urls = []
+
+    def fetch(url, payload=None):
+        urls.append(url)
+        return {"data": [{"id": "qwen"}, {"id": "llama"}]}
+
+    code, lines = init_lines(
+        tmp_path, tracker="github", provider="mlx",
+        read_line=scripted("1", "2", "1"), fetch=fetch,
+    )
+
+    assert code == 0
+    assert urls == ["http://localhost:8080/v1/models"]
+    cfg = read_user_config(tmp_path / "home")
+    assert set(cfg["agents"]) == ROSTER
+    assert cfg["agents"]["planner"] == {"provider": "mlx", "model": "qwen"}
+    assert cfg["agents"]["implementer"] == {"provider": "mlx", "model": "llama"}
+    assert "provider 'mlx' needs no credential env var" in lines
+
+
+def test_mlx_init_down_or_empty_shows_the_start_command(tmp_path):
+    def down(url, payload=None):
+        raise ConnectionError("refused")
+
+    for fetch in (down, lambda url, payload=None: {"data": []}):
+        code, lines = init_lines(tmp_path, tracker="github", provider="mlx", fetch=fetch)
+        out = "\n".join(lines)
+        assert code == 1
+        assert "mlx_lm.server --model <repo>" in out
+        assert "tool-capable" not in out
+
+
 def test_ollama_init_fails_when_the_server_cannot_be_reached(tmp_path):
     def fetch(url, payload=None):
         raise ConnectionError("refused")
@@ -370,7 +423,7 @@ def test_init_prints_extra_env_var_doctor_and_langfuse(tmp_path):
     code, lines = init_lines(tmp_path, tracker="github", provider="anthropic")
     assert code == 0
     out = "\n".join(lines)
-    assert "k0ntrol[anthropic]" in out
+    assert "k0ntrol-cli[anthropic]" in out
     assert "ANTHROPIC_API_KEY" in out
     assert "run `k0 doctor`" in out
     assert "Langfuse" in out and "source code" in out
@@ -389,7 +442,7 @@ def test_ollama_init_prints_the_extra_and_no_required_env_var(tmp_path):
     )
     assert code == 0
     out = "\n".join(lines)
-    assert "k0ntrol[ollama]" in out
+    assert "k0ntrol-cli[ollama]" in out
     assert "run `k0 doctor`" in out
     assert "API_KEY" not in out
 
@@ -523,7 +576,7 @@ def test_model_menu_retries_an_unlisted_answer(tmp_path):
 def test_text_model_question_requires_a_name(tmp_path):
     answers = scripted("", "gpt-x", "gpt-y", "gpt-z")
     code, lines = init_lines(
-        tmp_path, tracker="github", provider="vertex", read_line=answers
+        tmp_path, tracker="github", provider="openai", read_line=answers
     )
     assert code == 0
     assert "a model name is required" in "\n".join(lines)

@@ -72,7 +72,11 @@ PLANNER turns an idea into a spec and small tickets through a short Q&A. IMPLEME
 
 ## Providers
 
-OpenAI by default. Anthropic, Amazon Bedrock, Ollama, OpenRouter and Google Vertex work too. Install the matching extra (`openai`, `anthropic`, `aws`, `ollama`, `openrouter`, `google`), and pick a model per agent in setup.
+OpenAI by default. Anthropic, Amazon Bedrock, Google Gemini, Google Vertex, Ollama, MLX and OpenRouter work too. Install the matching extra (`openai`, `anthropic`, `aws`, `google`, `ollama`, `openrouter`), and pick a model per agent in setup.
+
+- **Gemini** uses the `google` extra and an [AI Studio](https://aistudio.google.com/apikey) key in `GEMINI_API_KEY`.
+- **Vertex** uses the `google` extra, a Google Cloud project and `gcloud auth application-default login`. It takes no API key.
+- **MLX** uses the `openai` extra and a server you start yourself: `mlx_lm.server --model <repo>`. `k0 doctor --live` proves that the model can call tools.
 
 ## Proof
 

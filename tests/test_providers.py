@@ -19,6 +19,8 @@ def calls():
         ("openrouter", "openrouter"),
         ("bedrock", "bedrock_converse"),
         ("vertex", "google_genai"),
+        ("gemini", "google_genai"),
+        ("mlx", "openai"),
     ],
 )
 def test_each_provider_builds_through_init_chat_model(calls, provider, model_provider):
@@ -74,6 +76,87 @@ def test_vertex_builds_google_genai_with_vertexai(calls):
 
     assert calls[0]["model_provider"] == "google_genai"
     assert calls[0]["kwargs"]["vertexai"] is True
+
+
+def build(calls, entry, environ=None, providers=None):
+    from k0ntrol.providers import build_chat_model
+
+    cfg = cfg_with(agent_entries={"coder": entry}, providers=providers)
+    return build_chat_model(
+        cfg, cfg["agents"]["coder"], init=recording_init(calls), environ=environ or {}
+    )
+
+
+def test_gemini_sends_the_saved_key_and_never_vertex(calls):
+    build(calls, {"provider": "gemini", "model": "gemini-helium"},
+          {"GEMINI_API_KEY": "AIza-1"})
+
+    assert calls[0]["kwargs"] == {"vertexai": False, "api_key": "AIza-1"}
+
+
+def test_mlx_is_openai_on_localhost_with_an_output_cap(calls):
+    build(calls, {"provider": "mlx", "model": "mlx-community/Qwen3-8B-4bit"})
+
+    assert calls[0]["kwargs"] == {
+        "base_url": "http://localhost:8080/v1",
+        "api_key": "mlx",
+        "stream_usage": True,
+        "max_tokens": 16384,
+        "metadata": {"ls_provider": "mlx"},
+    }
+
+
+def test_params_override_the_mlx_output_cap(calls):
+    build(calls, {"provider": "mlx", "model": "m", "params": {"max_tokens": 2048}})
+
+    assert calls[0]["kwargs"]["max_tokens"] == 2048
+
+
+def test_lmstudio_names_itself_in_the_event_metadata(calls):
+    build(calls, {"provider": "lmstudio", "model": "m"})
+
+    assert calls[0]["kwargs"]["metadata"] == {"ls_provider": "lmstudio"}
+
+
+@pytest.mark.parametrize("value", ["true", "1", "YES"])
+def test_gemini_refuses_an_environment_that_reroutes_it_to_vertex(calls, value):
+    from k0ntrol.providers import ProviderError
+
+    with pytest.raises(ProviderError, match="unset GOOGLE_GENAI_USE_VERTEXAI.*'vertex'"):
+        build(calls, {"provider": "gemini", "model": "m"},
+              {"GEMINI_API_KEY": "x", "GOOGLE_GENAI_USE_VERTEXAI": value})
+    assert calls == []
+
+
+def test_gemini_builds_when_the_vertex_switch_is_off(calls):
+    build(calls, {"provider": "gemini", "model": "m"},
+          {"GEMINI_API_KEY": "x", "GOOGLE_GENAI_USE_VERTEXAI": "false"})
+
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("key", ["GEMINI_API_KEY", "GOOGLE_API_KEY"])
+def test_vertex_refuses_a_gemini_key_without_a_project(calls, key):
+    from k0ntrol.providers import ProviderError
+
+    with pytest.raises(ProviderError, match="providers.vertex.params.project"):
+        build(calls, {"provider": "vertex", "model": "m"}, {key: "x"})
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "environ, providers",
+    [
+        ({"GEMINI_API_KEY": "x", "GOOGLE_CLOUD_PROJECT": "p"}, None),
+        ({"GEMINI_API_KEY": "x"}, {"vertex": {"params": {"project": "p"}}}),
+        ({}, None),
+    ],
+    ids=["env_project", "saved_project", "no_gemini_key"],
+)
+def test_vertex_builds_when_the_environment_is_not_ambiguous(calls, environ, providers):
+    build(calls, {"provider": "vertex", "model": "m"}, environ, providers)
+
+    assert len(calls) == 1
 
 
 def test_no_temperature_and_no_forced_tool_choice(calls):
@@ -145,6 +228,7 @@ def test_unknown_provider_raises_naming_the_bad_value():
         ("openai_compatible", {"reasoning_effort": "high"}),
         ("openrouter", {"reasoning": {"effort": "high"}}),
         ("vertex", {"thinking_level": "high"}),
+        ("gemini", {"thinking_level": "high"}),
         ("bedrock", {"reasoning_effort": "high"}),
         ("ollama", {"reasoning": "high"}),
     ],
@@ -278,3 +362,17 @@ def test_tool_calling_models_uses_the_project_base_url():
     )
     assert models == ["m"]
     assert urls == ["http://gpu-box:1234/v1/models"]
+
+
+def test_tool_calling_models_mlx_lists_every_id_the_server_reports():
+    """mlx_lm.server reports ids only, so nothing is filtered out (#242)."""
+    from k0ntrol.providers import tool_calling_models
+
+    urls = []
+
+    def fetch(url, payload=None):
+        urls.append(url)
+        return {"data": [{"id": "qwen", "object": "model"}, {"id": "llama"}]}
+
+    assert tool_calling_models("mlx", fetch=fetch) == ["qwen", "llama"]
+    assert urls == ["http://localhost:8080/v1/models"]
