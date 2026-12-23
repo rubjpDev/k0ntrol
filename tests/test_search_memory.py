@@ -1,6 +1,6 @@
 """The ``search_memory`` tool: one FTS lookup over the rebuilt index.
 
-The index is rebuilt once per run or ``/ask`` by the harness; the tool
+The index is rebuilt once per run or ``/codebase-info`` by the harness; the tool
 only queries it — rebuilding lazily solely when no index exists at all.
 """
 

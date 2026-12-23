@@ -1,4 +1,4 @@
-"""/ask answers questions with CHATTY: doctor gate, streamed answer,
+"""/codebase-info answers questions with CODEBASE-INFO: doctor gate, streamed answer,
 @path mentions as relative paths, the model-call limit line."""
 
 import json
@@ -24,7 +24,7 @@ def _repo(root, files=None):
 
 def _cfg(model_calls=15):
     return cfg_with(
-        {"chatty": {"provider": "anthropic", "model": "m", "model_calls": model_calls}},
+        {"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": model_calls}},
         helpers={"bulk_read": {"provider": "anthropic", "model": "m"}},
     )
 
@@ -162,7 +162,7 @@ def test_ask_mentions_pass_relative_paths_only(tmp_path):
     prompt_messages = model.invocations[0]
     prompt_text = " ".join(str(m.content) for m in prompt_messages)
     assert "src/a.py" in prompt_text
-    # contents are never inlined: CHATTY reads the file itself
+    # contents are never inlined: CODEBASE-INFO reads the file itself
     assert secret not in prompt_text
 
 
@@ -246,7 +246,7 @@ def test_ask_at_limit_prints_partial_answer_and_limit_line(tmp_path):
 
     assert result is not None and result.limit_hit
     assert any(
-        "CHATTY hit its 2 model-call limit; ask again or narrow the question."
+        "CODEBASE-INFO hit its 2 model-call limit; ask again or narrow the question."
         == line
         for line in shown
     )
@@ -367,7 +367,7 @@ def test_ask_search_memory_sees_memory_written_before_the_ask(tmp_path):
     )
 
     assert result is not None
-    # the search result came back into CHATTY's context
+    # the search result came back into CODEBASE-INFO's context
     final_messages = model.invocations[-1]
     tool_texts = " ".join(str(m.content) for m in final_messages)
     assert "the sky is blue" in tool_texts
@@ -398,7 +398,7 @@ def test_ask_rescan_helper_call_writes_a_chat_scoped_helper_event(tmp_path):
     assert "agent" not in events[0]
 
 
-def test_ask_doctor_gates_on_chatty_and_the_bulk_read_helper(tmp_path):
+def test_ask_doctor_gates_on_codebase_info_and_the_bulk_read_helper(tmp_path):
     _repo(tmp_path)
     seen = {}
 
@@ -417,14 +417,14 @@ def test_ask_doctor_gates_on_chatty_and_the_bulk_read_helper(tmp_path):
         refresh=_no_refresh,
     )
 
-    assert seen["names"] == ("agents.chatty", "helpers.bulk_read")
-    # /ask is a local path: no GitHub auth, remote or search credential
+    assert seen["names"] == ("agents.codebase-info", "helpers.bulk_read")
+    # /codebase-info is a local path: no GitHub auth, remote or search credential
     assert seen["services"] == ()
 
 
 def test_ask_answers_in_a_local_repo_without_gh_or_a_search_key(tmp_path):
-    """``/ask`` in a no-origin repo, ``gh`` off PATH and a configured but
-    keyless search provider still reaches CHATTY (#179)."""
+    """``/codebase-info`` in a no-origin repo, ``gh`` off PATH and a configured but
+    keyless search provider still reaches CODEBASE-INFO (#179)."""
     _repo(tmp_path)
     config = _cfg()
     config["search"] = {"provider": "brave"}

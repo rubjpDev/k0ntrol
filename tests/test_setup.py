@@ -295,14 +295,14 @@ def test_ollama_offers_installed_models_and_writes_the_config(tmp_path):
     assert len(models.calls) == 1
     data = user_config(home)
     assert "providers" not in data
-    assert set(data["agents"]) == {"planner", "researcher", "implementer", "reviewer", "chatty"}
+    assert set(data["agents"]) == {"planner", "researcher", "implementer", "reviewer", "codebase-info"}
     assert data["agents"]["planner"] == {"provider": "ollama", "model": "llama3.1", "effort": "high"}
     assert data["agents"]["reviewer"] == data["agents"]["planner"]
     assert data["agents"]["implementer"] == {"provider": "ollama", "model": "qwen3:8b", "effort": "low"}
     assert data["agents"]["researcher"] == data["agents"]["planner"]
-    assert data["agents"]["chatty"] == {"provider": "ollama", "model": "qwen3:8b"}
-    assert data["helpers"]["bulk_read"] == data["agents"]["chatty"]
-    assert data["helpers"]["reflect"] == data["agents"]["chatty"]
+    assert data["agents"]["codebase-info"] == {"provider": "ollama", "model": "qwen3:8b"}
+    assert data["helpers"]["bulk_read"] == data["agents"]["codebase-info"]
+    assert data["helpers"]["reflect"] == data["agents"]["codebase-info"]
     out = screen(console)
     assert "Choose the models k0 uses" in out
     assert "PLANNER" in out and "llama3.1 · high" in out
@@ -437,7 +437,7 @@ def test_choosing_no_effort_cancels_the_shipped_default(tmp_path):
     cfg = load_config(tmp_path, home_dir=home)
     assert cfg["agents"]["planner"]["effort"] is None
     assert cfg["agents"]["implementer"]["effort"] == "medium"
-    assert "effort" not in cfg["agents"]["chatty"]
+    assert "effort" not in cfg["agents"]["codebase-info"]
     assert "effort" not in user_config(home)["helpers"]["reflect"]
 
 
@@ -518,7 +518,7 @@ def test_gemini_quick_setup_saves_the_key_and_the_recommended_models(tmp_path):
     assert "providers" not in data
     assert data["agents"]["planner"] == {"provider": "gemini", "model": "gemini-helium", "effort": "high"}
     assert data["agents"]["implementer"] == {"provider": "gemini", "model": "gemini-helium", "effort": "medium"}
-    assert data["agents"]["chatty"] == {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
+    assert data["agents"]["codebase-info"] == {"provider": "gemini", "model": "gemini-3.5-flash-lite"}
     assert credentials_path(home).read_text() == "GEMINI_API_KEY=AIza-1\n"
 
 
@@ -703,7 +703,7 @@ def test_recommended_models_take_one_answer_for_a_hosted_provider(tmp_path):
     data = user_config(home)
     assert data["agents"]["planner"] == {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high"}
     assert data["agents"]["implementer"] == {"provider": "anthropic", "model": "claude-sonnet-5-5", "effort": "medium"}
-    assert data["agents"]["chatty"] == {"provider": "anthropic", "model": "claude-haiku-5-5"}
+    assert data["agents"]["codebase-info"] == {"provider": "anthropic", "model": "claude-haiku-5-5"}
     assert screens._HOW in screen(console)
     picks = screens._recommended("anthropic", None)
     assert screens._quick_label(picks) == "Recommended: Claude Opus 5.5 · Claude Sonnet 5.5 · Claude Haiku 5.5"

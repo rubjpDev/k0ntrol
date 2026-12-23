@@ -1,8 +1,8 @@
-"""The /plan Q&A graph through the run module seam.
+"""The /story-refinement graph through the run module seam.
 
 Same seams as the /fast, /full and /implement suites: a real temp git
 repo, scripted ``FakeChatModel``s behind the ``init`` seam and a
-``FakeTracker`` for the ``#<n>`` form. ``/plan <idea>`` runs the Q&A
+``FakeTracker`` for the ``#<n>`` form. ``/story-refinement <idea>`` runs story
 definition — each round a fresh PLANNER run given the idea and the
 questions and answers so far, shown at a round gate — until PLANNER
 returns a round with no questions (spec #102, ticket #120); a fresh
@@ -183,7 +183,7 @@ def events(root):
 
 
 def native_cfg():
-    """A ``/plan`` config with PLANNER on OpenAI's own web search."""
+    """A ``/story-refinement`` config with PLANNER on OpenAI's own web search."""
     cfg = plan_cfg()
     cfg["agents"]["planner"]["provider"] = "openai"
     cfg["search"] = {"native": True}
@@ -257,12 +257,12 @@ def test_plan_without_input_is_refused(tmp_path):
 
 def test_plan_hash_with_a_non_digit_is_refused(tmp_path):
     """``#`` plus a work-item number is the only numbered form."""
-    with pytest.raises(RunRefused, match="usage: /plan"):
+    with pytest.raises(RunRefused, match="usage: /story-refinement"):
         start("plan", "#abc", root=tmp_path, cfg=plan_cfg())
 
 
 def test_plan_item_without_a_tracker_is_refused(tmp_path):
-    """``/plan #<n>`` reads the work item — it cannot run trackerless."""
+    """``/story-refinement #<n>`` reads the work item — it cannot run trackerless."""
     with pytest.raises(RunRefused, match="tracker"):
         start("plan", "#1", root=tmp_path, cfg=plan_cfg())
 
@@ -288,7 +288,7 @@ def test_the_planner_and_bulk_read_roster_gates_the_run(tmp_path):
 
 
 def test_the_idea_run_gates_on_the_search_service_only(tmp_path):
-    """``/plan <idea>``'s PLANNER can ``web_search``, but the idea path
+    """``/story-refinement <idea>``'s PLANNER can ``web_search``, but the idea path
     never pushes: no GitHub service (#179)."""
     git_repo(tmp_path)
     captured = {}
@@ -308,7 +308,7 @@ def test_the_idea_run_gates_on_the_search_service_only(tmp_path):
 
 
 def test_the_item_run_gates_on_github_and_search(tmp_path):
-    """``/plan #<n>`` reads the work item through the tracker and its
+    """``/story-refinement #<n>`` reads the work item through the tracker and its
     PLANNER can ``web_search``: both services gate it (#179)."""
     git_repo(tmp_path)
     captured = {}
@@ -481,7 +481,7 @@ def test_the_gate_numbers_the_questions_in_code(tmp_path):
     assert "2. Where is it tested?" in result.detail
 
 
-# --- a round with no questions ends the Q&A --------------------------------------
+# --- a round with no questions ends them --------------------------------------
 
 
 def test_a_round_with_no_questions_ends_the_qa(tmp_path):
@@ -513,7 +513,7 @@ def test_an_immediately_empty_round_never_shows_a_round_gate(tmp_path):
 
 def test_a_spec_output_ends_the_qa(tmp_path):
     """PLANNER answering early with a Spec instead of a QuestionRound still
-    ends the Q&A — a non-round output carries no questions. The spec gate
+    ends the question rounds — a non-round output carries no questions. The spec gate
     (#121) re-drafts under its own brief from the retained rounds."""
     git_repo(tmp_path)
 
@@ -699,7 +699,7 @@ def test_a_non_spec_answer_redrafts_then_pauses_at_the_attempt_limit(tmp_path):
     assert "attempts 2/2" in paused.question
 
 
-# --- /plan #<n>: planning an existing work item -------------------------------------
+# --- /story-refinement #<n>: planning an existing work item -------------------------------------
 
 
 def test_plan_item_runs_the_qa_on_the_work_item(tmp_path):
@@ -803,7 +803,7 @@ def test_a_second_plan_run_gets_the_unfinished_run_back(tmp_path):
 
 
 def test_a_plan_for_the_open_runs_item_gets_unfinished(tmp_path):
-    """``/plan #<n>`` for the open run's own item offers the resume path."""
+    """``/story-refinement #<n>`` for the open run's own item offers the resume path."""
     git_repo(tmp_path)
     tracker = FakeTracker()
     item = tracker.create_work_item("Idea", "plan me")
@@ -828,10 +828,11 @@ def test_an_open_plan_run_refuses_other_work(tmp_path):
     pending = run_plan(tmp_path, plan_cfg(), planner_model(round_call([Q1])))
     assert isinstance(pending, Pending)
 
-    with pytest.raises(RunRefused, match="already open"):
+    with pytest.raises(RunRefused, match="already open") as refused:
         run_plan(
             tmp_path, plan_cfg(tracker="github"), tracker=tracker, input="#1"
         )
+    assert "resume it with /story-refinement <task>" in str(refused.value)
 
 
 # --- limits and events ------------------------------------------------------------
@@ -940,6 +941,8 @@ def test_reaching_max_questions_pauses_at_the_limit_gate(tmp_path):
     assert gate.gate == "question_limit"
     assert gate.answers == ("end", "handoff", "continue")
     assert "2/2" in gate.question
+    assert "story refinement reached the question limit" in gate.question
+    assert "hand off to /product-research" in gate.question
     assert "Sync or async?" in gate.detail
 
 
@@ -964,7 +967,7 @@ def test_a_trackerless_limit_gate_offers_end_and_continue_only(tmp_path):
 
 
 def test_a_configured_tracker_joins_an_idea_run_for_the_hand_off(tmp_path):
-    """``/plan <idea>`` does not need a tracker, but a configured one
+    """``/story-refinement <idea>`` does not need a tracker, but a configured one
     joins the run so the hand off can publish the Map."""
     git_repo(tmp_path)
     cfg = plan_cfg(tracker="github", max_questions=1)
@@ -1161,7 +1164,7 @@ def test_the_limit_gate_is_recorded_in_the_events(tmp_path):
 def to_ticket_gate(
     tmp_path, cfg=None, tickets=None, planner=None, tracker=None, input=IDEA
 ):
-    """``/plan`` through an approved spec, paused at the ticket gate."""
+    """``/story-refinement`` through an approved spec, paused at the ticket gate."""
     git_repo(tmp_path)
     cfg = cfg or plan_cfg()
     pending = run_plan(
@@ -1287,7 +1290,7 @@ def fat_slice():
     return {**SLICE, "acceptance_criteria": ["a", "b", "c", "d"]}
 
 
-# --- /plan #<map>: the spec drafted from a decided map (#126) --------------------
+# --- /story-refinement #<map>: the spec drafted from a decided map (#126) --------------------
 
 MAP_BODY = """## Destination
 
@@ -1334,7 +1337,7 @@ def decided_map(tracker):
 
 
 def test_plan_on_a_decided_map_goes_straight_to_the_spec_gate(tmp_path):
-    """A map with no open decision tickets skips the Q&A: PLANNER's
+    """A map with no open decision tickets skips the question rounds: PLANNER's
     first run drafts the Spec from the map's destination and
     decisions, and lands at the spec gate (#126)."""
     git_repo(tmp_path)
@@ -1448,7 +1451,7 @@ class FlakyTracker(FakeTracker):
 
 
 def to_published(tmp_path, tickets=None, input=IDEA, tracker=None):
-    """``/plan`` through the ticket gate's ``ok``: the run done, the
+    """``/story-refinement`` through the ticket gate's ``ok``: the run done, the
     spec and its tickets on the tracker (#123)."""
     tracker = tracker or FakeTracker()
     cfg = plan_cfg(tracker="github")
@@ -1504,7 +1507,7 @@ def test_each_ticket_body_carries_the_one_format(tmp_path):
 
 
 def test_plan_on_an_item_posts_the_spec_on_it_and_parents_the_tickets(tmp_path):
-    """``/plan #<n>`` updates the item's plan: the spec is posted on it
+    """``/story-refinement #<n>`` updates the item's plan: the spec is posted on it
     rather than a new item opened, and the tickets are its children
     (#123)."""
     tracker = FakeTracker()

@@ -2,7 +2,7 @@
 
 Claude Code's look on top of k0's run module: a welcome screen, a ruled
 ``❯`` prompt, live progress with a spinner, gates as a panel plus an
-option picker, and ``/ask`` answers behind a bullet. The session drives it
+option picker, and ``/codebase-info`` answers behind a bullet. The session drives it
 through a handful of methods (``read``, ``line``, ``event``, ``stream``,
 ``gate``, ``confirm``); without a terminal the session keeps plain lines.
 """
@@ -39,9 +39,9 @@ from k0ntrol.frontends import theme
 from k0ntrol.frontends.theme import BULLET
 
 COMMANDS = {
-    "/ask": "ask a question about this repo",
-    "/plan": "define new work: Q&A, then a spec and its tickets",
-    "/research": "chart a decision Map and work its decisions",
+    "/codebase-info": "ask a question about this repo",
+    "/product-research": "chart a decision Map and work its decisions",
+    "/story-refinement": "define new work: rounds of questions, then a spec and its tickets",
     "/implement": "build #<ticket> or a task test-first, seams first",
     "/triage": "prepare #<issue> for an agent",
     "/status": "provider, models and project settings",
@@ -62,7 +62,7 @@ GATE_OPTIONS: dict[str, list[_Options]] = {
     "seam": [[("ok", "Approve the seams"), ("redo", "Send back to IMPLEMENTER with feedback")]],
     "outcome": [[("ok", "Apply the triage outcome"), ("redo", "Redraft it with feedback")]],
     "question_limit": [
-        [_LIMIT_END, ("handoff", "Hand off the open questions to /research"), _LIMIT_CONTINUE],
+        [_LIMIT_END, ("handoff", "Hand off the open questions to /product-research"), _LIMIT_CONTINUE],
         [_LIMIT_END, _LIMIT_CONTINUE],
     ],
     "review": [
@@ -344,7 +344,7 @@ def _editor(console: Console, history: Path | None) -> LineEditor | None:
 def as_command(mode: str, text: str) -> str:
     """What Enter sends: plain text and ``#12`` follow the mode; commands and
     ``?`` go through as typed."""
-    if not text or text.startswith(("/", "?")) or mode == "chat":
+    if not text or text.startswith(("/", "?")) or mode == "codebase-info":
         return text
     return f"/{mode} {text}"
 

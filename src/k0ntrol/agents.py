@@ -1,6 +1,6 @@
 """The one agent builder.
 
-Every agent — CHATTY for ``/ask`` today, the workflow agents as their nodes
+Every agent — CODEBASE-INFO for ``/codebase-info`` today, the workflow agents as their nodes
 land — is built here from ``create_agent``: the agent's allowlist, k0's
 closed middleware set (a run-scoped model-call limit with
 ``exit_behavior="end"``, a retry of transient model errors, old tool
@@ -108,12 +108,12 @@ NATIVE_SEARCH_TOOLS: dict[str, dict[str, Any]] = {
 }
 
 # The roster's tool allowlists (issue #12). `bulk_read` and `search_memory`
-# are on the base reads (#40); CHATTY's `read_work_item` joins when the
+# are on the base reads (#40); CODEBASE-INFO's `read_work_item` joins when the
 # tracker lands (#43).
 ALLOWLISTS: dict[str, tuple[str, ...]] = {
     "planner": _BASE_READ_TOOLS + _TRACKER_TOOLS + _NETWORK_TOOLS,
     "researcher": _PRIMARY_READ_TOOLS + _NETWORK_TOOLS,
-    "chatty": _BASE_READ_TOOLS,
+    "codebase-info": _BASE_READ_TOOLS,
     "implementer": _BASE_READ_TOOLS
     + ("write_file", "edit_file", "run_tests")
     + _TRACKER_TOOLS,
@@ -199,7 +199,7 @@ class Question(BaseModel):
 
 
 class QuestionRound(BaseModel):
-    """PLANNER's structured output for one Q&A round."""
+    """PLANNER's structured output for one question round."""
 
     questions: list[Question]
 
@@ -255,7 +255,7 @@ class DecisionTicket(BaseModel):
 
 
 class ChartedMap(BaseModel):
-    """PLANNER's structured output: the map ``/research`` charts."""
+    """PLANNER's structured output: the map ``/product-research`` charts."""
 
     title: str
     destination: str

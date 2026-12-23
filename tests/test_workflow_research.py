@@ -1,8 +1,8 @@
-"""The /research graph through the run module seam.
+"""The /product-research graph through the run module seam.
 
 Same seams as the implement and plan suites: a real temp
 git repo, scripted ``FakeChatModel``s behind the ``init`` seam and a
-``FakeTracker``. ``/research <question>`` runs one PLANNER pass that
+``FakeTracker``. ``/product-research <question>`` runs one PLANNER pass that
 charts a Map — destination, notes, one decision ticket per open question
 typed research, Q&A or human — and the harness publishes the Map work
 item, the decision tickets as its children and the blocker links (spec
@@ -124,7 +124,7 @@ def finding_call(call_id="f1", **overrides):
 
 
 def map_cfg(**overrides):
-    """``/research #<n>``'s config: RESEARCHER may run on a decision ticket."""
+    """``/product-research #<n>``'s config: RESEARCHER may run on a decision ticket."""
     cfg = research_cfg(tracker="github")
     cfg["agents"]["researcher"] = {
         "provider": "anthropic",
@@ -199,7 +199,7 @@ MAP_BODY = (
 
 
 def seed_map(tracker):
-    """A Map work item as ``/research <question>`` published it."""
+    """A Map work item as ``/product-research <question>`` published it."""
     return tracker.create_work_item("Auth library map", MAP_BODY)
 
 
@@ -252,7 +252,7 @@ def test_research_without_input_is_refused(tmp_path):
 
 def test_research_hash_with_a_non_digit_is_refused(tmp_path):
     """``#`` plus a work-item number is the only numbered form (#125)."""
-    with pytest.raises(RunRefused, match="usage: /research"):
+    with pytest.raises(RunRefused, match="usage: /product-research"):
         start("research", "#abc", root=tmp_path, cfg=research_cfg())
 
 
@@ -290,7 +290,7 @@ def test_the_planner_and_bulk_read_roster_gates_the_run(tmp_path):
 
 def test_the_question_run_gates_on_github_and_search(tmp_path):
     """Charting publishes to the tracker and PLANNER can ``web_search``:
-    both services gate ``/research <question>`` (#179)."""
+    both services gate ``/product-research <question>`` (#179)."""
     git_repo(tmp_path)
     captured = {}
 
@@ -310,7 +310,7 @@ def test_the_question_run_gates_on_github_and_search(tmp_path):
 
 
 def test_the_map_run_gates_on_github_and_search(tmp_path):
-    """``/research #<n>``'s roster adds RESEARCHER — also a ``web_search``
+    """``/product-research #<n>``'s roster adds RESEARCHER — also a ``web_search``
     agent on a tracker path (#179)."""
     git_repo(tmp_path)
     captured = {}
@@ -557,7 +557,7 @@ def test_abandoning_a_research_run_needs_no_clean_tree(tmp_path):
         )
 
 
-# --- /research #<n>: the map-working run (#125) ---------------------------------------
+# --- /product-research #<n>: the map-working run (#125) ---------------------------------------
 
 
 def test_a_missing_map_item_is_refused(tmp_path):
@@ -588,7 +588,7 @@ def test_an_untrusted_map_item_is_refused(tmp_path):
 
 
 def test_a_non_map_item_is_refused(tmp_path):
-    """``/research #<n>`` works a Map's decision tickets: a work item that
+    """``/product-research #<n>`` works a Map's decision tickets: a work item that
     is no Map — a spec parent, a raw bug report — has none to pick."""
     git_repo(tmp_path)
     tracker = FakeTracker()
@@ -597,7 +597,7 @@ def test_a_non_map_item_is_refused(tmp_path):
         "## Problem Statement\n\nstatus should print JSON\n\n"
         "## User Stories\n\n- as a scripter I want JSON",
     )
-    with pytest.raises(RunRefused, match="not a Map"):
+    with pytest.raises(RunRefused, match="not a Map — /product-research #<n>"):
         run_research(
             tmp_path,
             research_cfg(tracker="github"),
@@ -941,7 +941,7 @@ def test_ok_closes_a_qa_ticket_with_the_proposal(tmp_path):
 
 
 def test_a_qa_round_with_no_questions_goes_to_the_gate(tmp_path):
-    """An empty round ends the Q&A like /plan's does; with no proposal
+    """An empty round ends the question rounds like /story-refinement's does; with no proposal
     the gate falls back to asking the human."""
     git_repo(tmp_path)
     tracker = FakeTracker()
@@ -958,7 +958,7 @@ def test_a_qa_round_with_no_questions_goes_to_the_gate(tmp_path):
 
 
 def test_a_qa_ticket_stops_asking_at_max_questions(tmp_path):
-    """The decision Q&A is bounded like /plan's: a round that would pass
+    """The decision Q&A is bounded like /story-refinement's: a round that would pass
     ``max_questions`` is never asked — the gate decides with what's
     known."""
     git_repo(tmp_path)

@@ -214,10 +214,14 @@ def test_up_without_history_does_nothing():
 @pytest.mark.parametrize(
     ("buffer", "expected"),
     [
-        ("/plan add billing", "plan"),
-        ("/plan", "plan"),
+        ("/story-refinement add billing", "story-refinement"),
+        ("/story-refinement", "story-refinement"),
         ("/implement #12", "implement"),
-        ("/ask why", "chat"),
+        ("/codebase-info why", "codebase-info"),
+        ("/product-research why", "product-research"),
+        ("/ask why", "codebase-info"),
+        ("/research why", "product-research"),
+        ("/plan x", "story-refinement"),
         ("/fast fix it", None),
         ("/full build", None),
         ("#123", None),
@@ -231,11 +235,11 @@ def test_prefix_mode_name(buffer, expected):
 
 
 def test_effective_mode_prefix_beats_selection():
-    assert effective_mode("/plan x", 0, MODES).name == "plan"
-    assert effective_mode("/ask x", 2, MODES).name == "chat"
-    assert effective_mode("hello", 2, MODES).name == "implement"
-    assert effective_mode("/fast x", 1, MODES).name == "plan"
-    assert effective_mode("/plan x", 0, [MODES[0]]).name == "chat"
+    assert effective_mode("/story-refinement x", 0, MODES).name == "story-refinement"
+    assert effective_mode("/codebase-info x", 3, MODES).name == "codebase-info"
+    assert effective_mode("hello", 3, MODES).name == "implement"
+    assert effective_mode("/fast x", 2, MODES).name == "story-refinement"
+    assert effective_mode("/story-refinement x", 0, [MODES[0]]).name == "codebase-info"
 
 
 # --- rendering -------------------------------------------------------------
@@ -254,7 +258,7 @@ def box(buffer: str = "", cursor: int | None = None, mode_index: int = 0, width:
 
 def test_box_is_closed_and_every_row_has_the_same_width():
     lines = box("what does slugify do?")
-    assert lines[0] == "╭─ chat " + "─" * 31 + "╮"
+    assert lines[0] == "╭─ codebase-info " + "─" * 22 + "╮"
     assert lines[1].startswith("│ ❯ what does slugify do?")
     assert lines[1].endswith(" │")
     assert lines[2] == "╰" + "─" * 38 + "╯"
@@ -268,25 +272,26 @@ def test_empty_input_shows_the_mode_hint_as_placeholder():
 
 
 def test_mode_name_sits_in_the_top_border():
-    assert box(mode_index=1)[0].startswith("╭─ plan ")
-    assert box(mode_index=2)[0].startswith("╭─ implement ")
+    assert box(mode_index=1)[0].startswith("╭─ product-research ")
+    assert box(mode_index=2)[0].startswith("╭─ story-refinement ")
+    assert box(mode_index=3)[0].startswith("╭─ implement ")
 
 
 def test_prefix_recolours_border_and_name():
-    assert box("/plan x")[0].startswith("╭─ plan ")
+    assert box("/story-refinement x")[0].startswith("╭─ story-refinement ")
     assert box("/implement #12")[0].startswith("╭─ implement ")
-    assert box("/ask x", mode_index=1)[0].startswith("╭─ chat ")
+    assert box("/codebase-info x", mode_index=1)[0].startswith("╭─ codebase-info ")
 
 
 def test_border_is_painted_with_the_mode_colour():
-    state = EditorState(buffer="/plan x", cursor=7)
+    state = EditorState(buffer="/story-refinement x", cursor=7)
     lines = render_box(state, width=40, status="s", modes=MODES, color=True)
     red, green, blue = (int(ACCENT[i : i + 2], 16) for i in (1, 3, 5))
-    assert f"\x1b[38;2;{red};{green};{blue}m╭─ plan" in lines[0]
+    assert f"\x1b[38;2;{red};{green};{blue}m╭─ story-refinement" in lines[0]
     assert "\x1b[38;2;" in lines[1]
     chat = render_box(EditorState(), width=40, status="s", modes=MODES, color=True)
     assert f"{int(BRAND[1:3], 16)};" in chat[0]
-    implement = render_box(EditorState(mode_index=2), width=40, status="s", modes=MODES)
+    implement = render_box(EditorState(mode_index=3), width=40, status="s", modes=MODES)
     assert f"{int(OK[1:3], 16)};" in implement[0]
 
 
@@ -316,8 +321,8 @@ def test_exactly_full_row_gets_an_empty_row_for_the_caret():
 def test_wide_characters_count_two_cells():
     segments = wrap_segments("日本語日本語", 6)
     assert segments == [(0, 3), (3, 6)]
-    lines = box("日" * 10, width=20)
-    assert {editor.cell_len(line) for line in lines[:-1]} == {20}
+    lines = box("日" * 10, width=21)
+    assert {editor.cell_len(line) for line in lines[:-1]} == {21}
 
 
 def test_status_is_cropped_with_an_ellipsis():
@@ -333,6 +338,23 @@ def test_status_is_cropped_with_an_ellipsis():
 def test_narrow_width_is_clamped():
     lines = box("hi", width=5)
     assert len(lines[0]) == editor.MIN_WIDTH
+
+
+@pytest.mark.parametrize("mode_index", range(4))
+def test_the_box_is_aligned_at_the_minimum_width_in_every_mode(mode_index):
+    lines = box("hi", width=5, mode_index=mode_index)
+    assert {len(line) for line in lines[:3]} == {editor.MIN_WIDTH}
+    assert lines[0].endswith("╮")
+
+
+def test_shift_tab_visits_the_four_modes_in_order_and_wraps():
+    line_editor, _ = make_editor([key for _ in range(5) for key in ("x", "enter", "shift_tab")][:-1])
+    seen = []
+    for _ in range(5):
+        seen.append(read(line_editor)[0])
+    assert seen == [
+        "codebase-info", "product-research", "story-refinement", "implement", "codebase-info"
+    ]
 
 
 def test_caret_position_follows_the_cursor_across_rows():
@@ -443,8 +465,8 @@ def read(line_editor: LineEditor) -> tuple[str, str]:
 
 def test_read_returns_mode_and_text():
     line_editor, out = make_editor([*typed("what is this"), "enter"])
-    assert read(line_editor) == ("chat", "what is this")
-    assert "╭─ chat" in out.getvalue()
+    assert read(line_editor) == ("codebase-info", "what is this")
+    assert "╭─ codebase-info" in out.getvalue()
 
 
 def test_submit_replaces_the_frame_with_one_dim_line():
@@ -457,19 +479,19 @@ def test_submit_replaces_the_frame_with_one_dim_line():
 
 
 def test_prefix_decides_the_returned_mode():
-    line_editor, _ = make_editor([*typed("/plan x"), "enter"])
-    assert read(line_editor) == ("plan", "/plan x")
-    line_editor, _ = make_editor(["shift_tab", *typed("/ask why"), "enter"])
-    assert read(line_editor) == ("chat", "/ask why")
+    line_editor, _ = make_editor([*typed("/story-refinement x"), "enter"])
+    assert read(line_editor) == ("story-refinement", "/story-refinement x")
+    line_editor, _ = make_editor(["shift_tab", *typed("/codebase-info why"), "enter"])
+    assert read(line_editor) == ("codebase-info", "/codebase-info why")
 
 
 def test_shift_tab_changes_the_mode_and_it_persists_between_reads():
     line_editor, out = make_editor(["shift_tab", *typed("a"), "enter", *typed("b"), "enter"])
-    assert line_editor.mode == "chat"
-    assert read(line_editor) == ("plan", "a")
-    assert line_editor.mode == "plan"
-    assert read(line_editor) == ("plan", "b")
-    assert "╭─ plan" in out.getvalue()
+    assert line_editor.mode == "codebase-info"
+    assert read(line_editor) == ("product-research", "a")
+    assert line_editor.mode == "product-research"
+    assert read(line_editor) == ("product-research", "b")
+    assert "╭─ product-research" in out.getvalue()
 
 
 def test_custom_modes_are_used():
@@ -528,25 +550,25 @@ def test_each_key_redraws_the_frame_from_its_top():
 
 def test_history_is_saved_and_browsed_with_up(tmp_path: Path):
     first, _ = make_editor([*typed("one"), "enter", *typed("one"), "enter", "enter"], tmp_path)
-    assert read(first) == ("chat", "one")
-    assert read(first) == ("chat", "one")
-    assert read(first) == ("chat", "")
+    assert read(first) == ("codebase-info", "one")
+    assert read(first) == ("codebase-info", "one")
+    assert read(first) == ("codebase-info", "")
     assert (tmp_path / "history").read_text() == "one\n"
     second, _ = make_editor(["up", "enter"], tmp_path)
     assert second.history == ["one"]
-    assert read(second) == ("chat", "one")
+    assert read(second) == ("codebase-info", "one")
 
 
 def test_given_history_is_merged_with_the_file(tmp_path: Path):
     (tmp_path / "history").write_text("old\n")
     line_editor, _ = make_editor(["up", "up", "enter"], tmp_path, history=["seed"])
     assert line_editor.history == ["seed", "old"]
-    assert read(line_editor) == ("chat", "seed")
+    assert read(line_editor) == ("codebase-info", "seed")
 
 
 def test_tab_completes_in_the_editor():
     line_editor, _ = make_editor([*typed("/qu"), "tab", "enter"])
-    assert read(line_editor) == ("chat", "/quit")
+    assert read(line_editor) == ("codebase-info", "/quit")
 
 
 def test_default_width_comes_from_the_terminal(monkeypatch):
@@ -556,7 +578,7 @@ def test_default_width_comes_from_the_terminal(monkeypatch):
     out = io.StringIO()
     line_editor = LineEditor(out, read_key=lambda: next(source), commands={}, color=False)
     read(line_editor)
-    assert "╭─ chat " + "─" * 24 + "╮" in out.getvalue()
+    assert "╭─ codebase-info " + "─" * 15 + "╮" in out.getvalue()
 
 
 def test_read_key_with_a_session_runs_inside_it():

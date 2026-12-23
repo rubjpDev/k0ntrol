@@ -2,7 +2,7 @@
 
 Every agent gets it. It queries `.k0-mem/index.sqlite` — code-graph notes,
 `Mem.md` bullets and session facts — which the harness rebuilds once per
-run or `/ask`. The tool only fills in a missing index; it never rebuilds
+run or `/codebase-info`. The tool only fills in a missing index; it never rebuilds
 per call.
 """
 

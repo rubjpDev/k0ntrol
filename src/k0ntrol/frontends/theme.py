@@ -136,7 +136,7 @@ CROSS = "✗"
 SPINNER_FRAMES = ("·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢")
 
 # Workflow agents show in capitals, helpers in lower case (GLOSSARY).
-AGENTS = ("planner", "researcher", "implementer", "reviewer", "chatty")
+AGENTS = ("planner", "researcher", "implementer", "reviewer", "codebase-info")
 
 ASCII_SPINNER_FRAMES = ("-", "\\", "|", "/")
 

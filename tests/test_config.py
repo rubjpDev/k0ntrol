@@ -225,3 +225,28 @@ def test_a_project_max_tokens_param_reaches_the_model_on_start(tmp_path):
 
     entry = {"provider": "openai", "model": "gpt-6-luna"}
     assert model_kwargs(cfg, entry, environ={})["max_tokens"] == 4000
+
+
+def test_the_old_chatty_key_loads_as_codebase_info(tmp_path):
+    home, project = tmp_path / "home", tmp_path / "project"
+    write(home / ".k0ntrol/config.yaml",
+          "agents:\n  chatty: {provider: ollama, model: mine, model_calls: 9}\n")
+    agents = load_config(project, home)["agents"]
+    assert "chatty" not in agents
+    assert agents["codebase-info"] == {"provider": "ollama", "model": "mine", "model_calls": 9}
+
+
+def test_a_config_file_with_both_keys_uses_the_new_one(tmp_path):
+    home, project = tmp_path / "home", tmp_path / "project"
+    write(home / ".k0ntrol/config.yaml",
+          "agents:\n  codebase-info: {model: new}\n  chatty: {model: old, effort: high}\n")
+    entry = load_config(project, home)["agents"]["codebase-info"]
+    assert entry["model"] == "new"
+    assert "effort" not in entry
+
+
+def test_an_old_key_in_the_project_file_still_wins_over_the_user_file(tmp_path):
+    home, project = tmp_path / "home", tmp_path / "project"
+    write(home / ".k0ntrol/config.yaml", "agents:\n  codebase-info: {model: user}\n")
+    write(project / ".k0-mem/config.yaml", "agents:\n  chatty: {model: project}\n")
+    assert load_config(project, home)["agents"]["codebase-info"]["model"] == "project"

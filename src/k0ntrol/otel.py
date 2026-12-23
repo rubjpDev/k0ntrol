@@ -5,7 +5,7 @@ Set the standard ``OTEL_EXPORTER_OTLP_ENDPOINT`` (and optionally
 OTLP/HTTP to that endpoint (Jaeger, Tempo, Honeycomb, a collector). With
 the variable unset, or the ``otel`` (or ``langfuse``) extra missing,
 nothing is imported or constructed. The trace id is the run id (the chat
-id for ``/ask``), so a span joins its ``events.jsonl`` lines on one key.
+id for ``/codebase-info``), so a span joins its ``events.jsonl`` lines on one key.
 
 The handler is a small callback-to-span bridge written on the OTel API.
 It runs on its own ``TracerProvider``, never the global one: Langfuse's

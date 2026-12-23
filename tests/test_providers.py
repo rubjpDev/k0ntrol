@@ -37,8 +37,8 @@ def test_each_provider_builds_through_init_chat_model(calls, provider, model_pro
 def test_lmstudio_goes_through_openai_with_localhost_and_stream_usage(calls):
     from k0ntrol.providers import build_chat_model
 
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "qwen"}})
-    build_chat_model(cfg, cfg["agents"]["chatty"], init=recording_init(calls))
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "qwen"}})
+    build_chat_model(cfg, cfg["agents"]["codebase-info"], init=recording_init(calls))
 
     assert calls[0]["model_provider"] == "openai"
     assert calls[0]["kwargs"]["base_url"] == "http://localhost:1234/v1"
@@ -200,10 +200,10 @@ def test_provider_base_url_overrides_the_registry_default(calls):
 def test_lmstudio_env_bearer_token_becomes_the_api_key(calls):
     from k0ntrol.providers import build_chat_model
 
-    cfg = cfg_with(agent_entries={"chatty": {"provider": "lmstudio", "model": "m"}})
+    cfg = cfg_with(agent_entries={"codebase-info": {"provider": "lmstudio", "model": "m"}})
     build_chat_model(
         cfg,
-        cfg["agents"]["chatty"],
+        cfg["agents"]["codebase-info"],
         init=recording_init(calls),
         environ={"LM_STUDIO_API_KEY": "tok-123"},
     )

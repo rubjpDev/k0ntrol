@@ -47,7 +47,7 @@ WELCOME_LINES = (
     "  Tips for getting started:",
     "  1. type a question: k0 answers and remembers the conversation",
     "  2. #<issue> takes a work item to a pull request",
-    "  3. /plan <idea> for new work",
+    "  3. /story-refinement <idea> for new work",
     "  4. /implement #<ticket> or <task> to build it",
     "  5. shift+tab switches mode",
 )

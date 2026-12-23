@@ -1,8 +1,8 @@
-"""``refresh_memory``: the once-per-run/``/ask`` memory rebuild seam.
+"""``refresh_memory``: the once-per-run/``/codebase-info`` memory rebuild seam.
 
 It rescans the code graph (describing changed files through the
 ``bulk_read`` helper when given) and rebuilds the FTS index once — the
-seam the run commands and ``/ask`` call before their agents run.
+seam the run commands and ``/codebase-info`` call before their agents run.
 """
 
 import subprocess

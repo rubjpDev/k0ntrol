@@ -1,7 +1,7 @@
 """Derived FTS index over project memory, plus prompt-facing memory text.
 
 One index, `.k0-mem/index.sqlite` (gitignored), rebuilt once per run or
-`/ask` — never per search. It covers code-graph notes under
+`/codebase-info` — never per search. It covers code-graph notes under
 `Project_context/`, `Mem.md` bullets and session facts. Every hit carries
 `id`, `kind`, `path` and `body`; symbol hits (`fn`, `class`) also list
 their `calls` / `called_by` edges from `graph.json`.

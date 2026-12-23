@@ -385,7 +385,7 @@ def test_an_ask_exports_spans_under_the_chat_id(tmp_path):
         return trace
 
     cfg = cfg_with(
-        {"chatty": {"provider": "anthropic", "model": "m", "model_calls": 15}},
+        {"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 15}},
         helpers={"bulk_read": {"provider": "anthropic", "model": "m"}},
     )
     result = answer_ask(

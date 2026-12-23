@@ -1,8 +1,8 @@
 """The /triage graph through the run module seam.
 
-Same seams as the /plan and /research suites: a real temp git repo,
+Same seams as the /story-refinement and /product-research suites: a real temp git repo,
 scripted ``FakeChatModel``s behind the ``init`` seam and a ``FakeTracker``.
-``/triage #<n>`` runs a short Q&A with PLANNER on a raw work item, then an
+``/triage #<n>`` runs a few question rounds with PLANNER on a raw work item, then an
 outcome gate shows the proposed category, state and comment before anything
 is written; ``ok`` applies exactly one category and one state label and
 posts the matching comment — the agent brief for ``ready-for-agent``, triage
@@ -345,7 +345,7 @@ def test_the_next_round_is_given_the_item_and_earlier_answers(tmp_path):
 
 
 def test_the_qa_stops_asking_at_max_questions(tmp_path):
-    """The triage Q&A is bounded like /plan's: a round that would pass
+    """The triage Q&A is bounded like /story-refinement's: a round that would pass
     ``max_questions`` is never asked — the outcome drafts with what's
     known."""
     git_repo(tmp_path)

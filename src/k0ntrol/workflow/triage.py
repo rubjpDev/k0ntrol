@@ -1,8 +1,8 @@
-"""The ``/triage`` graph: a short Q&A on a raw work item, then the
+"""The ``/triage`` graph: a few question rounds on a raw work item, then the
 outcome gate (#128).
 
-``/triage #<n>`` reads the work item and runs the same Q&A rounds as
-``/plan`` — one fresh PLANNER run per round, the human's one-line answer
+``/triage #<n>`` reads the work item and runs the same question rounds as
+``/story-refinement`` — one fresh PLANNER run per round, the human's one-line answer
 carried forward — until a round holds no questions. A fresh PLANNER run
 then proposes the triage outcome: one category (``bug`` or
 ``enhancement``), one state (``needs-triage``, ``needs-info``,
@@ -246,7 +246,7 @@ def outcome_brief(state: dict) -> str:
     lines = [
         _item(state),
         "",
-        "The Q&A is over — propose the triage outcome: answer with "
+        "The question rounds are over — propose the triage outcome: answer with "
         "TriageOutcome — one category (bug or enhancement), one state "
         "(needs-triage, needs-info, ready-for-agent, ready-for-human or "
         "wontfix), the comment to post (triage notes for needs-info, the "
