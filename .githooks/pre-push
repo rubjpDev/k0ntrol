@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Blocks pushes to main/develop and force-pushes, whatever tool runs git.
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case $remote_ref in
+    refs/heads/main|refs/heads/develop)
+      echo "pre-push: never push to ${remote_ref#refs/heads/}; open a PR" >&2; exit 1 ;;
+  esac
+  [ "$local_sha" = "$zero" ] || [ "$remote_sha" = "$zero" ] && continue
+  # ponytail: an unfetched remote tip counts as a rewrite; fetch first if it isn't.
+  if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "pre-push: never force-push or rewrite pushed history ($remote_ref)" >&2; exit 1
+  fi
+done
+exit 0

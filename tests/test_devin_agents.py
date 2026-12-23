@@ -62,36 +62,13 @@ def test_every_devin_profile_pins_a_known_model() -> None:
         ), path.name
 
 
-def routing_section() -> str:
-    text = (REPO_ROOT / "AGENTS.md").read_text()
-    match = re.search(r"### Subagent routing\n(.*?)\n### Issue tracker", text, re.DOTALL)
-    assert match, "AGENTS.md has no Subagent routing section"
-    return match.group(1)
-
-
-def test_agents_routing_section() -> None:
-    section = routing_section()
-
-    assert ".devin/agents/" in section
-    for name in (
-        "standards-reviewer",
-        "spec-reviewer",
-        "researcher",
-        "merger",
-        "swe-worker",
-        "design-variant",
-        "swe-worker-flash-max",
-        "spec-reviewer-max",
-    ):
-        assert name in section
-    assert "before the orchestrator session starts" in section
-    assert "devin --model" in section
-    assert "minimal environment" in section
-    assert "server-reported model" in section
-    assert "implementer" in section
-    assert "exploration" in section
-    assert "other designers" in section
-    assert "The other agents inherit." not in section
+def test_every_profile_is_named_where_it_is_used() -> None:
+    """A profile no skill names is dead weight. The -max profiles are picked by hand in the brief."""
+    text = "\n".join(path.read_text() for path in (REPO_ROOT / ".agents" / "skills").rglob("*.md"))
+    for path in DEVIN_AGENTS.glob("*.md"):
+        if path.stem.endswith("-max"):
+            continue
+        assert re.search(rf"`{re.escape(path.stem)}`", text), path.stem
 
 
 def test_code_review_skill_uses_named_profiles() -> None:

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Every non-merge commit since <base> starts with its issue: "#<n>: <what>"
+# (or "rubjpDev/k0ntrol#<n>: <what>"). Run by CI on the PR's commit range.
+set -euo pipefail
+
+base=${1:?usage: check-commits <base-ref>}
+bad=$(git log --no-merges --format=%s "$base"..HEAD | grep -Ev '^(rubjpDev/k0ntrol)?#[0-9]+: ' || true)
+if [ -n "$bad" ]; then
+  printf 'Commit subjects must start with "#<issue>: ":\n%s\n' "$bad" >&2
+  exit 1
+fi

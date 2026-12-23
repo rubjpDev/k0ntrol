@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""PreToolUse hook: block git operations agents must never run.
+
+Reads the hook JSON on stdin and answers in the calling harness's format:
+- Claude Code (.claude/settings.json): exit 2 blocks, stderr reaches the agent.
+- Antigravity (.agents/hooks.json): exit 0 with {"decision": "deny"} blocks;
+  any non-zero exit fails open there, so this path must never exit non-zero.
+"""
+
+import json
+import re
+import sys
+
+# ponytail: regex over the command line minus quoted text; a determined agent can
+# dodge it (aliases, eval, quoting a branch name). It catches honest mistakes;
+# .githooks and branch protection catch the rest, in any harness.
+# "git" plus any global options, e.g. "git -C ../wt" or "git --no-pager".
+GIT = r"\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+"
+
+BLOCKED = [
+    (GIT + r"stash\b", "never git stash: the stash stack is shared across worktrees"),
+    (GIT + r"push\b[^;&|]*\s(--force\S*|-[a-zA-Z]*f[a-zA-Z]*)\b", "never force-push"),
+    (GIT + r"push\b[^;&|]*(?:[\s:]|refs/heads/)(main|develop)(?=$|[\s;&|])", "never push to main or develop; open a PR"),
+    (GIT + r"rebase\b", "never rebase or rewrite history"),
+    (GIT + r"reset\b[^;&|]*--hard\b", "never reset --hard; never discard work"),
+    (r"\bgh\s+pr\s+merge\b", "k0 never merges; the human merges the PR"),
+]
+
+
+def blocked_reason(command: str) -> str | None:
+    # Heredoc bodies and quoted text (commit messages, PR bodies) may mention
+    # these commands freely.
+    command = re.sub(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n\s*\2(?=\n|$)", "<<", command, flags=re.S)
+    command = re.sub(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'', "", command)
+    return next((reason for pattern, reason in BLOCKED if re.search(pattern, command)), None)
+
+
+def main() -> int:
+    payload = json.load(sys.stdin)
+    if "toolCall" in payload:  # Antigravity
+        reason = blocked_reason(payload["toolCall"].get("args", {}).get("CommandLine", ""))
+        print(json.dumps({"decision": "deny", "reason": f"Blocked by scripts/git-guard: {reason}."} if reason else {}))
+        return 0
+    reason = blocked_reason(payload.get("tool_input", {}).get("command", ""))
+    if reason:
+        print(f"Blocked by scripts/git-guard: {reason}.", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
