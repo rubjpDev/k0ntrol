@@ -167,7 +167,7 @@ def _check_commits(repo: Path) -> subprocess.CompletedProcess[str]:
 def test_check_commits_accepts_issue_prefixed_subjects(tmp_path: Path) -> None:
     repo = _repo_with_commits(tmp_path, [])
     subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", "12-x"], check=True)
-    for subject in ("#12: add the thing", "rubjpDev/k0ntrol#12: fix it"):
+    for subject in ("ENG-12: add the thing", "K0-7: fix it"):
         subprocess.run(
             ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
              "commit", "-q", "--allow-empty", "-m", subject],
@@ -176,17 +176,18 @@ def test_check_commits_accepts_issue_prefixed_subjects(tmp_path: Path) -> None:
     assert _check_commits(repo).returncode == 0
 
 
-def test_check_commits_rejects_a_subject_without_an_issue(tmp_path: Path) -> None:
+@pytest.mark.parametrize("subject", ["fix stuff", "#12: a GitHub issue", "eng-12: lower case"])
+def test_check_commits_rejects_a_subject_without_an_issue(tmp_path: Path, subject: str) -> None:
     repo = _repo_with_commits(tmp_path, [])
     subprocess.run(["git", "-C", str(repo), "switch", "-q", "-c", "12-x"], check=True)
     subprocess.run(
         ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
-         "commit", "-q", "--allow-empty", "-m", "fix stuff"],
+         "commit", "-q", "--allow-empty", "-m", subject],
         check=True,
     )
     result = _check_commits(repo)
     assert result.returncode == 1
-    assert "fix stuff" in result.stderr
+    assert subject in result.stderr
 
 
 HOOKS = REPO_ROOT / ".githooks"
@@ -200,19 +201,20 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     )
 
 
-@pytest.mark.parametrize("subject", ["#12: add it", "rubjpDev/k0ntrol#12: fix it", "Merge #12: x", "Revert \"#12: x\""])
+@pytest.mark.parametrize("subject", ["ENG-12: add it", "K0-7: fix it", "Merge ENG-12: x", "Revert \"ENG-12: x\""])
 def test_commit_msg_hook_accepts_issue_subjects(tmp_path: Path, subject: str) -> None:
     msg = tmp_path / "MSG"
     msg.write_text(subject + "\n\nbody\n")
     assert subprocess.run([HOOKS / "commit-msg", msg], capture_output=True).returncode == 0
 
 
-def test_commit_msg_hook_rejects_a_subject_without_an_issue(tmp_path: Path) -> None:
+@pytest.mark.parametrize("subject", ["fix stuff", "#12: a GitHub issue", "eng-12: lower case"])
+def test_commit_msg_hook_rejects_a_subject_without_an_issue(tmp_path: Path, subject: str) -> None:
     msg = tmp_path / "MSG"
-    msg.write_text("fix stuff\n")
+    msg.write_text(subject + "\n")
     result = subprocess.run([HOOKS / "commit-msg", msg], capture_output=True, text=True)
     assert result.returncode == 1
-    assert "#<issue>" in result.stderr
+    assert "<issue>: " in result.stderr
 
 
 @pytest.fixture
@@ -222,16 +224,16 @@ def pushed(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", "--bare", "-b", "develop", str(remote)], check=True)
     subprocess.run(["git", "init", "-q", "-b", "develop", str(repo)], check=True)
     _git(repo, "remote", "add", "origin", str(remote))
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "#1: base", "--no-verify")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "ENG-1: base", "--no-verify")
     _git(repo, "push", "-q", "--no-verify", "origin", "develop")
     _git(repo, "switch", "-q", "-c", "12-x")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "#12: one")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "ENG-12: one")
     _git(repo, "push", "-q", "origin", "12-x")
     return repo
 
 
 def test_pre_push_allows_a_feature_branch(pushed: Path) -> None:
-    _git(pushed, "commit", "-q", "--allow-empty", "-m", "#12: two")
+    _git(pushed, "commit", "-q", "--allow-empty", "-m", "ENG-12: two")
     assert _git(pushed, "push", "-q", "origin", "12-x", check=False).returncode == 0
 
 
@@ -243,7 +245,7 @@ def test_pre_push_blocks_protected_branches(pushed: Path, refspec: str) -> None:
 
 
 def test_pre_push_blocks_a_force_push(pushed: Path) -> None:
-    _git(pushed, "commit", "-q", "--amend", "--allow-empty", "-m", "#12: rewritten")
+    _git(pushed, "commit", "-q", "--amend", "--allow-empty", "-m", "ENG-12: rewritten")
     result = _git(pushed, "push", "--force", "origin", "12-x", check=False)
     assert result.returncode != 0
     assert "pre-push" in result.stderr
@@ -251,7 +253,7 @@ def test_pre_push_blocks_a_force_push(pushed: Path) -> None:
 
 def test_pre_rebase_blocks_rebase(pushed: Path) -> None:
     _git(pushed, "switch", "-q", "develop")
-    _git(pushed, "commit", "-q", "--allow-empty", "-m", "#2: moves develop on")
+    _git(pushed, "commit", "-q", "--allow-empty", "-m", "ENG-2: moves develop on")
     _git(pushed, "switch", "-q", "12-x")
     result = _git(pushed, "rebase", "develop", check=False)
     assert result.returncode != 0

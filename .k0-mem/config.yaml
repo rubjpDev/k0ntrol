@@ -1,5 +1,5 @@
 # Project overrides. An empty mapping inherits the package defaults.
-tracker: github
+tracker: linear   # k0 has no Linear adapter yet, so its #<issue> commands refuse here
 base_branch: develop   # PRs go to develop; main only gets releases
 test_cmd: "uv run pytest -q"   # this checkout's own .venv, synced by uv
 gates:

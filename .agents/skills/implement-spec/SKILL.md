@@ -19,7 +19,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 ## Repo rules (k0ntrol)
 
 - Integration branch: `spec/<spec-issue>-<slug>` from `develop`, with one draft PR to `develop` that closes the spec and every ticket in scope. Build only the tickets the spec lists as in scope, even if others become unblocked.
-- Each ticket: its own worktree and branch `ticket/<issue>-<slug>`, created from the integration branch; run `uv sync` in it before tests; commit as `#<ticket>: <what>`.
+- Each ticket: its own worktree and branch `ticket/<issue>-<slug>`, created from the integration branch; run `uv sync` in it before tests; commit as `<ticket>: <what>` with the Linear ID (`K0-12: add x`).
 - Implementers and exploration run on the `swe-worker` profile. An implementer may merge the integration tip into its own branch.
 - Merge a ticket with `./scripts/merge-ticket <integration-worktree> <ticket-branch> "<message>"`. Spawn the `merger` profile only when it exits `2` (conflict) or a post-merge check failure needs integration judgment. When parallel tickets touched shared files, the merger brief states what each side changed and why.
 - Never touch `main` or `develop`; the human merges the PR.
