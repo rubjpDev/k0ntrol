@@ -6,6 +6,11 @@ Versioning: a stable release is `x.y.0`, and a patch release `x.y.z` with `z > 0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Long agent runs reuse the provider's prompt cache.** Past 32k tokens k0 cleared a few old tool results before every call, which changed the start of the prompt each time, so little was billed at the cached price. It now waits until 252k, clears down to 40k in one go and then leaves the prompt alone. Haiku clears at 90k, before its price goes up, and a model with a smaller window at three quarters of it. Local models keep the 32k limit and clear down to 12k.
+- **Encrypted reasoning no longer counts as context.** k0 counted OpenAI's sealed reasoning as text, so it cleared files the agent had just read while the context was still small, and the agent read them again.
+
 ## [0.1.2-unstable] - 2026-12-23
 
 Modes and commands named after what they do, plus the Gemini API and MLX providers. Release notes: [docs/releases/0.1.2-unstable.md](docs/releases/0.1.2-unstable.md). Published on PyPI as `k0ntrol-cli` 0.1.2 (PyPI has no `-unstable` suffix) and tagged `v0.1.2`.

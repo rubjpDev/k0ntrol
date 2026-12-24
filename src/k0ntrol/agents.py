@@ -46,13 +46,14 @@ from langchain_core.messages import (
     BaseMessage,
     ToolMessage,
 )
+from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.tools import BaseTool
 from langgraph.types import Command
 from pydantic import BaseModel, Field, model_validator
 
 from k0ntrol.events import META_AGENT, META_EFFORT, META_HELPER, WARNING_EVENT
 from k0ntrol.memory.index import custom_rules_text, custom_topology_text
-from k0ntrol.providers import build_chat_model
+from k0ntrol.providers import LOCAL_PROVIDERS, build_chat_model
 from k0ntrol.search import (
     NATIVE_SEARCH_AGENTS,
     native_search_provider,
@@ -158,10 +159,20 @@ _TRANSIENT_ERROR_TYPES = frozenset(
 )
 
 # Inside one agent run every model call resends all earlier tool output.
-# Past this many tokens, results the model has already read reach it as a
-# placeholder (the run's own messages keep them). Half of Ollama's 64k
-# window, so a local model never silently drops its prompt.
-_CLEAR_TOOL_RESULTS_AT = 32_000
+# Past the first number of tokens, results the model has already read reach
+# it as a placeholder, oldest first, until the second is left (the run's own
+# messages keep them). Tighter limits send less, but in live runs the agent
+# read the cleared files again and the run took twice the calls. 252k stays
+# under the 272k where OpenAI doubles its input price.
+_CLEAR_TOOL_RESULTS = (252_000, 40_000)
+# Haiku costs five times as much above 100k.
+_CLEAR_TOOL_RESULTS_HAIKU = (90_000, 40_000)
+# Half of Ollama's 64k window, so a local model never silently drops its prompt.
+_CLEAR_TOOL_RESULTS_LOCAL = (32_000, 12_000)
+# LangChain assumes 4, which came out about 10% under the billed tokens.
+_CHARS_PER_TOKEN = 3.5
+# Block keys that hold a provider's encrypted reasoning or its signature.
+_SEALED = frozenset({"encrypted_content", "signature"})
 _CLEARED = "[cleared to save context; call the tool again if you need this]"
 
 # The tool names a provider accepts in the history (Bedrock's rule, the
@@ -489,7 +500,8 @@ def build_agent(
             on_failure="error",
         ),
         ContextEditingMiddleware(
-            edits=[ClearSeenToolResults(exclude_tools=("read_work_item",))],  # type: ignore[list-item]
+            edits=[_clearing(entry, getattr(model, "profile", None))],  # type: ignore[list-item]
+            token_counter=_count_tokens,
         ),
         ToolNameMiddleware(),
         ToolErrorMiddleware(),
@@ -535,22 +547,90 @@ def is_transient(error: Exception) -> bool:
 class ClearSeenToolResults:
     """A context edit: clear tool results the model has already read.
 
+    Over ``trigger`` tokens the oldest results go, down to ``target``, and
+    then nothing changes until the context is over ``trigger`` again. That
+    gap is the point: providers bill the unchanged start of a prompt at a
+    tenth of the price or less, and clearing a little before every call
+    changed the start every time.
+
+    The edit sees the whole history on each call and keeps no state, so it
+    walks through the run's earlier requests and repeats their batches.
+
     Only results from before the model's latest message qualify: it saw
     them and answered. The results it is about to read, a whole parallel
     batch included, always reach it whole; clearing those made the model
-    invent what the files said. The oldest go first, and only until the
-    context is back under the trigger.
+    invent what the files said.
     """
 
-    trigger: int = _CLEAR_TOOL_RESULTS_AT
+    trigger: int
+    target: int
     placeholder: str = _CLEARED
     exclude_tools: tuple[str, ...] = ()
 
     def apply(self, messages: list[BaseMessage], *, count_tokens: Callable) -> None:
-        for index in _seen_tool_results(messages, self.exclude_tools):
-            if count_tokens(messages) <= self.trigger:
+        original = list(messages)
+        for end in _request_ends(original):
+            self._clear_batch(messages, original[:end], count_tokens)
+
+    def _clear_batch(
+        self, messages: list[BaseMessage], request: list[BaseMessage], count_tokens: Callable
+    ) -> None:
+        """Clear one batch if ``request``, as sent, is over the trigger."""
+        total = count_tokens(messages[: len(request)])
+        if total <= self.trigger:
+            return
+        for index in _seen_tool_results(request, self.exclude_tools):
+            if total <= self.target:
                 return
-            messages[index] = messages[index].model_copy(update={"content": self.placeholder})
+            cleared = messages[index].model_copy(update={"content": self.placeholder})
+            total += count_tokens([cleared]) - count_tokens([messages[index]])
+            messages[index] = cleared
+
+
+def _clearing(entry: Mapping[str, Any], profile: Mapping | None) -> ClearSeenToolResults:
+    """The limits for one agent's model, within three quarters of its window
+    when LangChain knows it: the rest is for the answer and the next results."""
+    trigger, target = _clear_limits(entry["provider"], entry["model"])
+    window = (profile or {}).get("max_input_tokens")
+    if window:
+        trigger = min(trigger, window * 3 // 4)
+    return ClearSeenToolResults(
+        trigger, min(target, trigger // 2), exclude_tools=("read_work_item",)
+    )
+
+
+def _clear_limits(provider: str, model: str) -> tuple[int, int]:
+    if provider in LOCAL_PROVIDERS:
+        return _CLEAR_TOOL_RESULTS_LOCAL
+    return _CLEAR_TOOL_RESULTS_HAIKU if "haiku" in model else _CLEAR_TOOL_RESULTS
+
+
+def _count_tokens(messages: Sequence[Any]) -> int:
+    """Estimated tokens, without the sealed parts of a reasoning block: they
+    are far longer than what the provider bills for them."""
+    return count_tokens_approximately(
+        [_without_sealed(m) for m in messages], chars_per_token=_CHARS_PER_TOKEN
+    )
+
+
+def _without_sealed(message: Any) -> Any:
+    content = getattr(message, "content", None)
+    if not isinstance(content, list):
+        return message
+    return message.model_copy(update={"content": [_unsealed(block) for block in content]})
+
+
+def _unsealed(block: Any) -> Any:
+    if not isinstance(block, dict):
+        return block
+    return {key: value for key, value in block.items() if key not in _SEALED}
+
+
+def _request_ends(messages: list[BaseMessage]) -> list[int]:
+    """Where each of the run's model requests ended: before every answer,
+    and the one about to be sent."""
+    answers = [i for i, m in enumerate(messages) if isinstance(m, AIMessage)]
+    return [*answers, len(messages)]
 
 
 def _seen_tool_results(messages: list[BaseMessage], excluded: tuple[str, ...]) -> list[int]:
