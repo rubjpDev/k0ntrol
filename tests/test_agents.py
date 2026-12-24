@@ -1126,21 +1126,36 @@ def test_an_invalid_tool_name_is_cleaned_before_the_next_model_call(tmp_path):
 # --- old tool results are cleared once the context grows -----------------------
 
 
-def test_the_oldest_seen_tool_results_are_cleared_until_the_context_fits(tmp_path):
-    """Five sequential reads of ~15k tokens: the oldest seen ones become a
-    placeholder until the context fits 32k; the agent's own state keeps them."""
+@pytest.mark.parametrize(
+    "provider, model_id, window, reads, kept",
+    [
+        ("ollama", "m", None, 5, 1),  # over 32k: down to 12k, or to the one unread result
+        ("anthropic", "m", 1_000_000, 15, 15),  # 240k is under a cloud model's 252k
+        ("anthropic", "m", 1_000_000, 17, 3),  # 256k at read 16: two are left, plus read 17
+        ("anthropic", "m", None, 15, 15),  # a model too new for LangChain's list
+        ("anthropic", "claude-haiku-5-5", 1_000_000, 6, 2),  # 90k, before its price jumps
+        ("openrouter", "m", 131_072, 7, 2),  # three quarters of a smaller window: 98k
+        ("openrouter", "m", 32_768, 5, 1),
+    ],
+)
+def test_the_oldest_seen_tool_results_are_cleared_once_the_context_is_too_big(
+    tmp_path, provider, model_id, window, reads, kept
+):
+    """Sequential reads of ~16k tokens. The limit follows the provider and
+    the model; the agent's own state keeps every result."""
 
     @tool
     def read_file(path: str) -> str:
         """A read that returns a big file."""
-        return f"{path}: " + "x" * 60_000  # ~15k tokens each
+        return f"{path}: " + "x" * 56_000
 
-    reads = [
+    calls = [
         AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": f"f{i}"}, "id": f"t{i}"}])
-        for i in range(5)
+        for i in range(reads)
     ]
-    model = _scripted(*reads, AIMessage(content="done"))
-    cfg = cfg_with({"codebase-info": {"provider": "anthropic", "model": "m", "model_calls": 10}})
+    model = _scripted(*calls, AIMessage(content="done"))
+    model.profile = {"max_input_tokens": window} if window else None
+    cfg = cfg_with({"codebase-info": {"provider": provider, "model": model_id, "model_calls": 20}})
     agent = build_agent(
         "codebase-info", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
     )
@@ -1148,9 +1163,65 @@ def test_the_oldest_seen_tool_results_are_cleared_until_the_context_fits(tmp_pat
     result = agent.invoke([HumanMessage("go")])
 
     seen = [m.content for m in model.invocations[-1] if isinstance(m, ToolMessage)]
-    assert [text.startswith("[cleared") for text in seen] == [True, True, True, False, False]
-    kept = [m.content for m in result.messages if isinstance(m, ToolMessage)]
-    assert kept[0].startswith("f0: ")  # the run's own record is untouched
+    assert [text.startswith("[cleared") for text in seen] == [True] * (reads - kept) + [False] * kept
+    state = [m.content for m in result.messages if isinstance(m, ToolMessage)]
+    assert state[0].startswith("f0: ")  # the run's own record is untouched
+
+
+@pytest.mark.parametrize("provider, model_id", [("ollama", "m"), ("anthropic", "claude-haiku-5-5")])
+def test_clearing_leaves_the_prompt_alone_between_batches(tmp_path, provider, model_id):
+    """Providers only reuse a prompt whose start is unchanged. Clearing a
+    little before every call changed it every time, so nothing was reused;
+    a batch clears enough for the next calls to only add to the end."""
+
+    @tool
+    def read_file(path: str) -> str:
+        """A read that returns a file of ~2.5k tokens."""
+        return f"{path}: " + "x" * 8_750
+
+    reads = [
+        AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": f"f{i}"}, "id": f"t{i}"}])
+        for i in range(60)
+    ]
+    model = _scripted(*reads, AIMessage(content="done"))
+    cfg = cfg_with({"codebase-info": {"provider": provider, "model": model_id, "model_calls": 70}})
+    agent = build_agent(
+        "codebase-info", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
+    )
+
+    agent.invoke([HumanMessage("go")])
+
+    sent = [[m.content for m in call] for call in model.invocations]
+    rewrites = sum(later[: len(call)] != call for call, later in zip(sent, sent[1:]))
+    assert 1 <= rewrites <= 6  # one per batch, over 60 calls
+
+
+def test_encrypted_reasoning_does_not_count_towards_clearing(tmp_path):
+    """OpenAI returns the model's reasoning as an encrypted blob, far longer
+    than the tokens it bills. Counting it as text cleared every file the
+    agent had read while the context was still small."""
+
+    @tool
+    def read_file(path: str) -> str:
+        """A read that returns a small file."""
+        return f"{path}: contents"
+
+    def read(i: int) -> AIMessage:
+        blob = {"type": "reasoning", "id": f"r{i}", "summary": [], "encrypted_content": "x" * 60_000}
+        return AIMessage(
+            content=[blob], tool_calls=[{"name": "read_file", "args": {"path": f"f{i}"}, "id": f"t{i}"}]
+        )
+
+    model = _scripted(*[read(i) for i in range(5)], AIMessage(content="done"))
+    cfg = cfg_with({"codebase-info": {"provider": "ollama", "model": "m", "model_calls": 10}})
+    agent = build_agent(
+        "codebase-info", cfg, [read_file], root=tmp_path, init=_init(model), allowlist=["read_file"]
+    )
+
+    agent.invoke([HumanMessage("go")])
+
+    seen = [m.content for m in model.invocations[-1] if isinstance(m, ToolMessage)]
+    assert seen == [f"f{i}: contents" for i in range(5)]
 
 
 def test_a_batch_the_model_has_not_seen_yet_is_never_cleared(tmp_path):

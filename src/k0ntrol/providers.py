@@ -117,7 +117,7 @@ REGISTRY: dict[str, ProviderSpec] = {
 
 # Providers checked through a local server or an unverifiable base URL; for
 # these ``model.profile.tool_calling`` is skipped in favour of server probes.
-_LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "mlx", "openai_compatible"})
+LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "mlx", "openai_compatible"})
 
 
 def provider_spec(name: str) -> ProviderSpec:
@@ -708,7 +708,7 @@ def _tool_calling_check(label: str, provider: str, profile: Mapping | None) -> C
     # Ollama's /api/show probe is authoritative; no profile warning for it.
     if provider == "ollama":
         return None
-    if provider in _LOCAL_PROVIDERS:
+    if provider in LOCAL_PROVIDERS:
         return Check(label, "warning",
                      "tool calling cannot be verified behind this provider; "
                      "'k0 doctor --live' proves it")
