@@ -26,7 +26,7 @@ from k0ntrol.otel import (
     otel_callbacks,
 )
 from k0ntrol.providers import Check
-from k0ntrol.workflow import Pending, start
+from k0ntrol.workflow import Pending, resume, start
 
 RUN = "0123456789abcdef0123456789abcdef"
 ENV = {"OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318"}
@@ -435,8 +435,9 @@ def test_an_implement_run_exports_agent_model_and_tool_spans(tmp_path):
     )
     builder = FakeChatModel(
         messages=[
-            _write("calc.py", "def answer():\n    return 42\n"),
             _write("tests/test_calc.py", test_src),
+            AIMessage(content="", tool_calls=[{"name": "run_tests", "args": {"paths": []}, "id": "r1"}]),
+            _write("calc.py", "def answer():\n    return 42\n"),
             AIMessage(content="done"),
         ]
     )
@@ -448,22 +449,25 @@ def test_an_implement_run_exports_agent_model_and_tool_spans(tmp_path):
     )
     cfg.update({"test_cmd": STUB_TEST_CMD, "gates": [], "max_attempts": 2, "test_timeout": 60})
 
-    result = start(
-        "implement",
-        "add a calc module that answers 42",
-        root=tmp_path,
-        cfg=cfg,
-        init=lambda *a, **k: queue.pop(0),
-        check=lambda *a, **k: [],
-        scan=lambda r: "scanned",
-        tracing=lambda trace_id: build_run_trace(trace_id, env=ENV, exporter=exporter),
-    )
+    run_args = {
+        "root": tmp_path,
+        "cfg": cfg,
+        "init": lambda *a, **k: queue.pop(0),
+        "scan": lambda r: "scanned",
+        "tracing": lambda trace_id: build_run_trace(trace_id, env=ENV, exporter=exporter),
+    }
 
+    result = start(
+        "implement", "add a calc module that answers 42", check=lambda *a, **k: [], **run_args
+    )
     assert isinstance(result, Pending)
+    assert result.gate == "seam"  # no file is written before the human approves
+    assert isinstance(resume(result.run, "ok", **run_args), Pending)
+
     spans = exporter.get_finished_spans()
     names = {s.name for s in spans}
     assert {s.context.trace_id for s in spans} == {int(result.run, 16)}
-    # the run paused at a gate: its spans were flushed there, no end marker yet
+    # the run is paused at a gate: its spans were flushed there, no end marker yet
     assert any(n.startswith("chat") for n in names)
     assert "execute_tool write_file" in names
     assert {s.attributes.get("k0.agent") for s in spans} >= {"implementer"}
