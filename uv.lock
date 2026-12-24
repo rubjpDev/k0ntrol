@@ -1070,6 +1070,7 @@ otel = [
 [package.dev-dependencies]
 dev = [
     { name = "complexipy" },
+    { name = "k0ntrol-cli", extra = ["otel"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1101,6 +1102,7 @@ provides-extras = ["ollama", "openai", "anthropic", "openrouter", "aws", "google
 [package.metadata.requires-dev]
 dev = [
     { name = "complexipy", specifier = ">=8.0.1" },
+    { name = "k0ntrol-cli", extras = ["otel"] },
     { name = "mypy", specifier = ">=1.15" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-cov", specifier = ">=7.1.0" },

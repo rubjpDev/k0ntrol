@@ -52,6 +52,7 @@ Issues = "https://github.com/rubjpDev/k0ntrol/issues"
 [dependency-groups]
 dev = [
     "complexipy>=8.0.1",
+    "k0ntrol-cli[otel]",  # so the tracing tests run instead of being skipped
     "mypy>=1.15",
     "pytest>=8",
     "pytest-cov>=7.1.0",

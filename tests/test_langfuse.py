@@ -210,8 +210,10 @@ def test_no_handler_with_only_one_key():
     assert build_trace("trace-1", env=env).handler is None
 
 
-def test_no_handler_when_the_extra_is_missing():
-    """The test env has no ``langfuse`` installed: keys alone enable nothing."""
+def test_no_handler_when_the_extra_is_missing(monkeypatch):
+    """Without ``langfuse`` installed, keys alone enable nothing."""
+    for module in ("langfuse", "langfuse.langchain"):
+        monkeypatch.setitem(sys.modules, module, None)  # importing it raises ImportError
     assert not langfuse_enabled(KEYS_ENV)
     assert build_trace("trace-1", env=KEYS_ENV).handler is None
 
